@@ -1,0 +1,50 @@
+name: Fit3Companion
+options:
+  bundleIdPrefix: com.fit3companion
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+packages:
+  Fit3Kit:
+    path: Fit3Kit
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  Fit3Companion:
+    type: application
+    platform: iOS
+    scheme: {}
+    sources:
+      - path: App
+    dependencies:
+      - package: Fit3Kit
+      - sdk: HealthKit.framework
+    entitlements:
+      path: App/Fit3Companion.entitlements
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Fit3 GodPasha
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSBluetoothAlwaysUsageDescription: Fit3 Companion connects to your Galaxy Fit3 band to show notifications and sync health data.
+        NSBluetoothPeripheralUsageDescription: Fit3 Companion discovers and communicates with your Samsung Galaxy Fit3 band.
+        NSHealthShareUsageDescription: Fit3 Companion reads existing health measurements to prevent duplicate entries when syncing your Galaxy Fit3 data.
+        NSHealthUpdateUsageDescription: Fit3 Companion writes heart rate, steps, sleep, SpO2, and workout data from your Galaxy Fit3 into Apple Health.
+        UIBackgroundModes: [bluetooth-central, audio]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fit3companion.app
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: App/Fit3Companion.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+        DEVELOPMENT_TEAM: ""

@@ -1,0 +1,82 @@
+# Builds an unsigned Fit3Companion.ipa on GitHub's macOS runners (no local Xcode needed)
+# and publishes it as the "latest" release, so the iPhone can download it directly.
+# The IPA is signed on the phone by SideStore (free Apple ID).
+name: Build iOS app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios_app/**"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Protocol checks
+        working-directory: ios_app/Fit3Kit
+        run: swift run Fit3KitChecks
+
+      - name: Generate Xcode project
+        working-directory: ios_app
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: ios_app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Fit3Companion.xcodeproj \
+            -scheme Fit3Companion \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tee build.log | grep -E 'error:|warning: |BUILD' || true
+          test -d build/Build/Products/Release-iphoneos/Fit3Companion.app
+
+      - name: Package IPA
+        working-directory: ios_app
+        run: |
+          APP=build/Build/Products/Release-iphoneos/Fit3Companion.app
+          echo "--- bundle contents"; ls "$APP"
+          plutil -p "$APP/Info.plist" | grep -iE 'background|bluetooth|audio|health|MinimumOS' -A3
+          test -d "$APP/Metadata.appintents" && echo "App Intents metadata: OK" || echo "::warning::No App Intents metadata (Shortcuts action missing)"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry Fit3Companion.ipa Payload
+          ls -la Fit3Companion.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fit3Companion-ipa
+          path: ios_app/Fit3Companion.ipa
+
+      - name: Publish "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest ios_app/Fit3Companion.ipa \
+            --title "Latest build" \
+            --notes "Built from ${GITHUB_SHA::7} on $(date -u '+%Y-%m-%d %H:%M UTC'). Install with SideStore." \
+            --prerelease
+
+      - name: Show build log on failure
+        if: failure()
+        working-directory: ios_app
+        run: tail -200 build.log || true
