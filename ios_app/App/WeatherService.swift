@@ -10,6 +10,8 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     @Published private(set) var lastWeatherSummary: String = "Not synced yet"
     @Published private(set) var isFetching: Bool = false
 
+    var currentLocation: CLLocation? { lastLocation }
+
     private let locationManager = CLLocationManager()
     private var lastLocation: CLLocation?
     private var lastCityName: String = "Tehran"

@@ -130,4 +130,21 @@ public enum BandSettingsCodec {
 
     public static let restartBandRequest: [UInt8] = SAMessage.fixedRequest(MsgId.restartBand)
     public static let resetBandRequest: [UInt8] = SAMessage.fixedRequest(MsgId.resetBand)
+
+    /// Parses Band -> Phone factory reset acknowledgment (`0x61`, i.e. response to `MsgId.resetBand = 33`).
+    public static func isResetAck(_ message: [UInt8]) -> Bool {
+        guard let h = SAMessage.parseHeader(message) else { return false }
+        return h.type == SAMessage.typeResponse && h.id == MsgId.resetBand
+    }
+
+    /// Mode config payload (`8E 01 <mode>`).
+    public static func setModeConfig(_ mode: UInt8) -> [UInt8] {
+        [0x8E, 0x01, mode]
+    }
+
+    /// Parses Band -> Phone phone-battery status request (`12 00 01` or `12 00 00`).
+    public static func parsePhoneBatteryRequest(_ message: [UInt8]) -> Bool? {
+        guard message.count >= 3, message[0] == 0x12, message[1] == 0x00 else { return nil }
+        return message[2] != 0x00
+    }
 }

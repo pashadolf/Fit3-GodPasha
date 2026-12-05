@@ -162,5 +162,62 @@ check(HealthCodec.capabilityResponse().first == 0xe0, "health capability respons
 check(HealthCodec.buildRequestData(seq: 1, lastSync: 0).first == 0x03, "health request data")
 check(HealthCodec.buildSyncAck(seq: 1, lastSync: 0).first == 0x42, "health sync ack")
 
+let workout = HealthCodec.WorkoutRecord(activityType: 1002, start: Date(timeIntervalSince1970: 1000), end: Date(timeIntervalSince1970: 2800), calories: 310, distanceMeters: 5000)
+check(workout.name == "Running", "workout record name lookup")
+let hrSummary = HealthCodec.summarizeHeartRates([
+    .init(bpm: 65, timestamp: Date(timeIntervalSince1970: 100)),
+    .init(bpm: 125, timestamp: Date(timeIntervalSince1970: 200)),
+    .init(bpm: 80, timestamp: Date(timeIntervalSince1970: 300)),
+])
+check(hrSummary?.min == 65 && hrSummary?.max == 125 && hrSummary?.mean == 90 && hrSummary?.latest.bpm == 80, "heart rate summary")
+
+// --- Workout Catalog (120 entries) ------------------------------------------------
+check(WorkoutCatalog.names.count == 102, "102 workout IDs in catalog (got \(WorkoutCatalog.names.count))")
+check(WorkoutCatalog.sections.count == 18, "18 workout sections in catalog (got \(WorkoutCatalog.sections.count))")
+check(WorkoutCatalog.name(for: 1001) == "Walking", "workout 1001 Walking")
+check(WorkoutCatalog.name(for: 9014001) == "Open water swim", "workout 9014001 Open water swim")
+check(WorkoutCatalog.name(for: 99999) == "Other workout", "workout 99999 Other workout")
+check(WorkoutCatalog.name(for: 123456) == "Workout #123456", "unknown workout fallback")
+check(WorkoutCatalog.sectionName(for: "sec.cardio") == "Cardio", "section lookup")
+
+// --- SapService new IDs -----------------------------------------------------------
+check(SapService.remoteCamera == 23 && SapService.name(23) == "CAMERA", "remote camera service id")
+check(SapService.medicalInfo == 29 && SapService.name(29) == "MEDICAL", "medical info service id")
+check(SapService.name(SapService.location) == "GPS", "location service name")
+check(SapService.name(SapService.calendar) == "CALENDAR", "calendar service name")
+
+// --- PhoneGPS (service 4) ---------------------------------------------------------
+check(PhoneGPSCodec.parseBandCommand([0x86]) == .gpsEnabledQuery, "gps enabled query")
+check(PhoneGPSCodec.parseBandCommand([0x82]) == .sessionRequest(opcode: 0x82), "gps session request")
+check(PhoneGPSCodec.parseBandCommand([0x08, 0x01]) == .autoPauseToggle(enabled: true), "gps auto-pause toggle")
+check(PhoneGPSCodec.gpsOffResponse == [0xC3, 0x03, 0x07], "gps off response")
+check(PhoneGPSCodec.rejectLocationSettingResponse == [0xC4, 0x02], "gps reject setting response")
+let gpsPkt = PhoneGPSCodec.encodeSample(.init(latitude: 37.5665, longitude: 126.9780, speed: 3.1, distance: 1200, durationSeconds: 300, movingSeconds: 290, autoPaused: true))
+check(gpsPkt.first == 0xC3 && gpsPkt.suffix(2) == [0x3F, 0x01], "gps sample auto-pause flag")
+
+// --- RemoteCamera (service 23 / 0x17) ---------------------------------------------
+check(RemoteCameraCodec.setCameraActive(true) == [0x00, 0x01], "camera active cmd")
+check(RemoteCameraCodec.parse([0x40, 0x07, 0x01]) == .uiAccepted, "camera ui accepted")
+check(RemoteCameraCodec.parse([0x44, 0x01]) == .shutter(subcommand: 0x01), "camera shutter")
+check(RemoteCameraCodec.parse([0x00, 0x01, 0x45, 0x02]) == .shutter(subcommand: 0x02), "camera framed shutter")
+
+// --- Calendar (service 8) ---------------------------------------------------------
+check(CalendarCodec.parseRequest([0x01]) == .todayEvents, "calendar today request")
+let calBytes = CalendarCodec.encodeEvents([.init(id: "ev1", title: "Standup", location: "Room A", startDate: Date(timeIntervalSince1970: 1_700_000_000), endDate: Date(timeIntervalSince1970: 1_700_001_800))])
+check(calBytes.first == 0xC1 && calBytes[1] == 1, "calendar encode events")
+
+// --- FindPhone (service 31 / 0x1F) & Settings refinements -------------------------
+check(FindPhoneCodec.startBandVibration == [0x0D] && FindPhoneCodec.stopBandVibration == [0x0F], "find band vibration cmds")
+check(FindPhoneCodec.parseBandEvent([0x0D]) == .startFindPhone, "find phone start")
+check(FindPhoneCodec.parseBandEvent([0x41]) == .foundConfirmed, "find phone confirmed")
+check(BandSettingsCodec.isResetAck([0x61, 0x01, 0x00]), "band reset ack")
+check(BandSettingsCodec.setModeConfig(2) == [0x8E, 0x01, 2], "band mode config")
+check(BandSettingsCodec.parsePhoneBatteryRequest([0x12, 0x00, 0x01]) == true, "phone battery req")
+
+// --- MedicalInfo (service 29 / 0x1D) ----------------------------------------------
+check(MedicalInfoCodec.encode(.init()) == [], "empty medical info clears band")
+let medPayload = MedicalInfoCodec.encode(.init(name: "Pasha", allergies: "None", bloodType: "O+", donor: true))
+check(!medPayload.isEmpty && medPayload.count <= 180, "medical info fits single GATT write")
+
 print("\(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

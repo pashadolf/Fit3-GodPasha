@@ -8,13 +8,34 @@ import Combine
 final class BandHealthStore: ObservableObject {
     static let shared = BandHealthStore()
 
+    struct StoredWorkout: Codable, Equatable {
+        let activityType: Int
+        let name: String
+        let start: Date
+        let end: Date
+        let calories: Int
+        let distanceMeters: Int
+
+        var durationMinutes: Int {
+            max(1, Int(end.timeIntervalSince(start) / 60))
+        }
+    }
+
     @Published private(set) var todaySteps: Int = 0
     @Published private(set) var todayDistanceMeters: Int = 0
     @Published private(set) var todayCalories: Int = 0
+    @Published private(set) var todayFloors: Int = 0
     @Published private(set) var latestHeartRate: Int? = nil
+    @Published private(set) var heartRateMin: Int? = nil
+    @Published private(set) var heartRateMax: Int? = nil
+    @Published private(set) var heartRateMean: Int? = nil
     @Published private(set) var latestSpO2: Int? = nil
     @Published private(set) var latestStress: Int? = nil
     @Published private(set) var lastSleepMinutes: Int? = nil
+    @Published private(set) var lastSleepDeepMinutes: Int? = nil
+    @Published private(set) var lastSleepLightMinutes: Int? = nil
+    @Published private(set) var lastSleepRemMinutes: Int? = nil
+    @Published private(set) var latestWorkout: StoredWorkout? = nil
     @Published private(set) var heartRateTimestamp: Date? = nil
     @Published private(set) var lastSyncDate: Date? = nil
     @Published private(set) var isSyncing: Bool = false
@@ -33,14 +54,31 @@ final class BandHealthStore: ObservableObject {
         todaySteps = UserDefaults.standard.integer(forKey: "health.todaySteps")
         todayDistanceMeters = UserDefaults.standard.integer(forKey: "health.todayDistance")
         todayCalories = UserDefaults.standard.integer(forKey: "health.todayCalories")
+        todayFloors = UserDefaults.standard.integer(forKey: "health.todayFloors")
         let hr = UserDefaults.standard.integer(forKey: "health.latestHR")
         if hr > 0 { latestHeartRate = hr }
+        let hrMin = UserDefaults.standard.integer(forKey: "health.hrMin")
+        if hrMin > 0 { heartRateMin = hrMin }
+        let hrMax = UserDefaults.standard.integer(forKey: "health.hrMax")
+        if hrMax > 0 { heartRateMax = hrMax }
+        let hrMean = UserDefaults.standard.integer(forKey: "health.hrMean")
+        if hrMean > 0 { heartRateMean = hrMean }
         let spo2 = UserDefaults.standard.integer(forKey: "health.latestSpO2")
         if spo2 > 0 { latestSpO2 = spo2 }
         let stress = UserDefaults.standard.integer(forKey: "health.latestStress")
         if UserDefaults.standard.object(forKey: "health.latestStress") != nil { latestStress = stress }
         let sleepMin = UserDefaults.standard.integer(forKey: "health.lastSleepMinutes")
         if sleepMin > 0 { lastSleepMinutes = sleepMin }
+        let sleepDeep = UserDefaults.standard.integer(forKey: "health.lastSleepDeep")
+        if sleepDeep > 0 { lastSleepDeepMinutes = sleepDeep }
+        let sleepLight = UserDefaults.standard.integer(forKey: "health.lastSleepLight")
+        if sleepLight > 0 { lastSleepLightMinutes = sleepLight }
+        let sleepRem = UserDefaults.standard.integer(forKey: "health.lastSleepRem")
+        if sleepRem > 0 { lastSleepRemMinutes = sleepRem }
+        if let data = UserDefaults.standard.data(forKey: "health.latestWorkout"),
+           let decoded = try? JSONDecoder().decode(StoredWorkout.self, from: data) {
+            latestWorkout = decoded
+        }
         if let ts = UserDefaults.standard.object(forKey: "health.lastSyncDate") as? Date {
             lastSyncDate = ts
             syncStatus = "Synced"
@@ -145,8 +183,34 @@ final class BandHealthStore: ObservableObject {
             }
         }
 
-        if let latestHR = parsed.heartRates.max(by: { $0.timestamp < $1.timestamp }) {
-            updateLiveHeartRate(latestHR)
+        let todayDaySummaries = parsed.daySummaries.filter { $0.timestamp >= todayStart }
+        if let summary = todayDaySummaries.max(by: { $0.timestamp < $1.timestamp }) {
+            if summary.steps > 0 {
+                todaySteps = max(todaySteps, summary.steps)
+                UserDefaults.standard.set(todaySteps, forKey: "health.todaySteps")
+            }
+            if summary.distanceMeters > 0 {
+                todayDistanceMeters = max(todayDistanceMeters, summary.distanceMeters)
+                UserDefaults.standard.set(todayDistanceMeters, forKey: "health.todayDistance")
+            }
+            if summary.calories > 0 {
+                todayCalories = max(todayCalories, summary.calories)
+                UserDefaults.standard.set(todayCalories, forKey: "health.todayCalories")
+            }
+            if summary.floors > 0 {
+                todayFloors = summary.floors
+                UserDefaults.standard.set(summary.floors, forKey: "health.todayFloors")
+            }
+        }
+
+        if let hrSummary = HealthCodec.summarizeHeartRates(parsed.heartRates) {
+            updateLiveHeartRate(hrSummary.latest)
+            heartRateMin = hrSummary.min
+            heartRateMax = hrSummary.max
+            heartRateMean = hrSummary.mean
+            UserDefaults.standard.set(hrSummary.min, forKey: "health.hrMin")
+            UserDefaults.standard.set(hrSummary.max, forKey: "health.hrMax")
+            UserDefaults.standard.set(hrSummary.mean, forKey: "health.hrMean")
         }
         if let spo2 = parsed.spo2s.max(by: { $0.timestamp < $1.timestamp }) {
             latestSpO2 = spo2.percent
@@ -157,10 +221,30 @@ final class BandHealthStore: ObservableObject {
             UserDefaults.standard.set(stress.level, forKey: "health.latestStress")
         }
         if let sleep = parsed.sleeps.max(by: { $0.end < $1.end }) {
-            let mins = max(0, Int(sleep.end.timeIntervalSince(sleep.start) / 60))
+            let mins = sleep.totalMinutes
             if mins > 0 {
                 lastSleepMinutes = mins
+                lastSleepDeepMinutes = sleep.deepMinutes
+                lastSleepLightMinutes = sleep.lightMinutes
+                lastSleepRemMinutes = sleep.remMinutes
                 UserDefaults.standard.set(mins, forKey: "health.lastSleepMinutes")
+                UserDefaults.standard.set(sleep.deepMinutes, forKey: "health.lastSleepDeep")
+                UserDefaults.standard.set(sleep.lightMinutes, forKey: "health.lastSleepLight")
+                UserDefaults.standard.set(sleep.remMinutes, forKey: "health.lastSleepRem")
+            }
+        }
+        if let workout = parsed.workouts.max(by: { $0.end < $1.end }) {
+            let stored = StoredWorkout(
+                activityType: workout.activityType,
+                name: workout.name,
+                start: workout.start,
+                end: workout.end,
+                calories: workout.calories,
+                distanceMeters: workout.distanceMeters
+            )
+            latestWorkout = stored
+            if let data = try? JSONEncoder().encode(stored) {
+                UserDefaults.standard.set(data, forKey: "health.latestWorkout")
             }
         }
 
@@ -168,7 +252,7 @@ final class BandHealthStore: ObservableObject {
         lastSyncDate = now
         lastSyncModen = HealthCodec.modenSeconds(from: now)
         UserDefaults.standard.set(now, forKey: "health.lastSyncDate")
-        syncStatus = "Synced \(parsed.steps.count) steps, \(parsed.heartRates.count) HR, \(parsed.spo2s.count) SpO2, \(parsed.stresses.count) stress"
+        syncStatus = "Synced \(parsed.steps.count) steps, \(parsed.heartRates.count) HR, \(parsed.workouts.count) workouts"
         Logbook.shared.add("Health sync: \(syncStatus)")
     }
 

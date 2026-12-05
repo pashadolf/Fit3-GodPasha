@@ -6,7 +6,7 @@ import BackgroundTasks
 @main
 struct Fit3CompanionApp: App {
     @Environment(\.scenePhase) private var scenePhase
-    private static let bgRefreshId = "com.fit3companion.app.refresh"
+    private static let bgRefreshId = "com.fit3godpasha2.app.refresh"
 
     init() {
         // Create the Bluetooth manager immediately so iOS state restoration works
@@ -15,6 +15,8 @@ struct Fit3CompanionApp: App {
         _ = BandHealthStore.shared
         _ = HealthKitManager.shared
         _ = SpotifyController.shared
+        _ = FindPhoneAlert.shared
+        _ = CalendarService.shared
         CallMonitor.shared.start()
         KeepAlive.shared.startIfEnabled()
         Self.registerBackgroundRefresh()
@@ -28,6 +30,8 @@ struct Fit3CompanionApp: App {
                 .environmentObject(HealthKitManager.shared)
                 .environmentObject(SpotifyController.shared)
                 .environmentObject(WeatherService.shared)
+                .environmentObject(CalendarService.shared)
+                .environmentObject(FindPhoneAlert.shared)
                 .environmentObject(Logbook.shared)
                 .onOpenURL { url in
                     SpotifyController.shared.handleOpenURL(url)

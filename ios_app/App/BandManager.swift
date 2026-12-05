@@ -55,6 +55,11 @@ final class BandManager: NSObject, ObservableObject {
     @Published private(set) var lastResult = ""
     @Published private(set) var faces: [WatchFaceCodec.Face] = []
     @Published private(set) var facesLoading = false
+    @Published private(set) var remoteCameraActive = false
+    @Published private(set) var lastShutterEvent: Date?
+    @Published var workoutGpsSharingEnabled: Bool = UserDefaults.standard.bool(forKey: "band.workoutGpsSharing") {
+        didSet { UserDefaults.standard.set(workoutGpsSharingEnabled, forKey: "band.workoutGpsSharing") }
+    }
     @Published var showAllDevices = false
 
     var isReady: Bool { phase == .ready && notificationsReady }
@@ -197,7 +202,7 @@ final class BandManager: NSObject, ObservableObject {
 
     func sendTestNotification() {
         enqueue(OutgoingNotification(app: .test, title: "Hello from iPhone",
-                                     body: "If you can read this, Fit3 Companion works 🎉")) { [weak self] result in
+                                     body: "If you can read this, Fit3 GodPasha 2 works 🎉")) { [weak self] result in
             self?.lastResult = result
         }
     }
@@ -516,6 +521,48 @@ final class BandManager: NSObject, ObservableObject {
             } else if message.first == 0x04 {
                 log.add("Find My Band stopped by band")
             }
+        case SapService.find:
+            if let event = FindPhoneCodec.parseBandEvent(message) {
+                switch event {
+                case .startFindPhone:
+                    log.add("Find Phone started by band")
+                    Task { @MainActor in FindPhoneAlert.shared.start() }
+                case .stopFindPhone, .foundConfirmed:
+                    log.add("Find Phone stopped by band")
+                    Task { @MainActor in FindPhoneAlert.shared.stop() }
+                case .unknown(let bytes):
+                    log.add("Find Phone event: \(bytes.hex)")
+                }
+            }
+        case SapService.calendar:
+            if let req = CalendarCodec.parseRequest(message) {
+                switch req {
+                case .todayEvents, .eventDetail:
+                    log.add("Calendar request from band -> syncing today's events")
+                    syncCalendar()
+                case .unknown:
+                    break
+                }
+            }
+        case SapService.remoteCamera:
+            if let event = RemoteCameraCodec.parse(message) {
+                switch event {
+                case .uiAccepted:
+                    remoteCameraActive = true
+                    lastResult = "Remote camera ready on band"
+                    log.add("Remote camera UI accepted by band")
+                case .shutter(let subcommand):
+                    lastShutterEvent = Date()
+                    lastResult = "Band camera shutter pressed (\(subcommand))"
+                    log.add("Remote camera shutter: \(subcommand)")
+                case .unknown(let bytes):
+                    log.add("Remote camera unknown: \(bytes.hex)")
+                }
+            }
+        case SapService.location:
+            if let cmd = PhoneGPSCodec.parseBandCommand(message) {
+                handlePhoneGPSCommand(cmd)
+            }
         case SapService.watchface:
             if let info = WatchFaceCodec.parseAllFacesInfo(message) {
                 faces = info.faces; facesLoading = false
@@ -663,6 +710,97 @@ final class BandManager: NSObject, ObservableObject {
             WeatherService.shared.fetchAndPush { packet in
                 self.send(service: SapService.weather, packet)
             }
+        }
+    }
+
+    func stopFindPhoneAlert() {
+        Task { @MainActor in
+            FindPhoneAlert.shared.stop()
+        }
+        if isReady {
+            send(service: SapService.find, FindPhoneCodec.phoneFoundAck)
+        }
+        lastResult = "Find Phone alert silenced"
+    }
+
+    func syncCalendar() {
+        guard isReady else { return }
+        Task { @MainActor [weak self] in
+            guard let self, self.isReady else { return }
+            let events = CalendarService.shared.todayEvents()
+            self.send(service: SapService.calendar, CalendarCodec.encodeEvents(events))
+            self.lastResult = "Synced \(events.count) calendar event(s)"
+        }
+    }
+
+    func notifyCalendarChanged() {
+        guard isReady else { return }
+        send(service: SapService.calendar, CalendarCodec.eventStoreChangedNotification)
+        syncCalendar()
+    }
+
+    func setRemoteCameraActive(_ active: Bool) {
+        guard isReady else { return }
+        remoteCameraActive = active
+        send(service: SapService.remoteCamera, RemoteCameraCodec.setCameraActive(active))
+        lastResult = active ? "Opening camera remote on band…" : "Closed camera remote on band"
+    }
+
+    func sendMedicalInfo(_ info: MedicalInfoCodec.MedicalInfo) {
+        guard isReady else { return }
+        let payload = MedicalInfoCodec.encode(info)
+        send(service: SapService.medicalInfo, payload)
+        lastResult = payload.isEmpty ? "Cleared medical info on band" : "Sent medical info to band"
+    }
+
+    func setBandBrightness(_ level: Int) {
+        guard isReady else { return }
+        send(service: SapService.settings, BandSettingsCodec.setBrightness(level))
+        lastResult = "Band brightness set to \(level)/10"
+    }
+
+    func setRaiseToWake(_ enabled: Bool) {
+        guard isReady else { return }
+        send(service: SapService.settings, BandSettingsCodec.setRaiseToWake(enabled))
+        lastResult = enabled ? "Raise to wake enabled" : "Raise to wake disabled"
+    }
+
+    func setDndSync(_ enabled: Bool) {
+        guard isReady else { return }
+        send(service: SapService.settings, BandSettingsCodec.setDndSync(enabled))
+        lastResult = enabled ? "DND sync enabled" : "DND sync disabled"
+    }
+
+    private func handlePhoneGPSCommand(_ cmd: PhoneGPSCodec.BandCommand) {
+        switch cmd {
+        case .gpsEnabledQuery, .repeatGpsStatus, .sessionRequest:
+            guard workoutGpsSharingEnabled else {
+                send(service: SapService.location, PhoneGPSCodec.gpsOffResponse)
+                return
+            }
+            Task { @MainActor [weak self] in
+                guard let self, self.isReady else { return }
+                WeatherService.shared.requestLocationIfNeeded()
+                if let loc = WeatherService.shared.currentLocation {
+                    let sample = PhoneGPSCodec.LbsSample(
+                        timestamp: loc.timestamp,
+                        latitude: loc.coordinate.latitude,
+                        longitude: loc.coordinate.longitude,
+                        altitude: loc.altitude,
+                        speed: max(0, loc.speed),
+                        accuracy: max(1, loc.horizontalAccuracy)
+                    )
+                    self.send(service: SapService.location, PhoneGPSCodec.encodeSample(sample))
+                } else {
+                    self.send(service: SapService.location, PhoneGPSCodec.gpsOffResponse)
+                }
+            }
+        case .locationSettingChange:
+            send(service: SapService.location, PhoneGPSCodec.rejectLocationSettingResponse)
+        case .autoPauseToggle(let enabled):
+            log.add("PhoneGPS auto-pause toggle: \(enabled)")
+        case .autoPauseSettings, .autoPauseState, .pendingEnd, .unknown:
+            break
         }
     }
 

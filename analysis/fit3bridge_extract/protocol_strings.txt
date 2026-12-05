@@ -1,0 +1,393 @@
+ (banda restablecida)
+ (sin permiso de Calendario)
+ 5 min con el GPS listo y sin START de la banda 
+ GPS %@: %d muestras, %.0f m, %d:%02d (en movimiento %d:%02d), 
+ GPS %d 
+ GPS con un formato nuevo (
+ GPS del iPhone en entrenamientos: 
+ GPS del iPhone en entrenamientos: encendido desde Entrenar con GPS
+ GPS del iPhone encendido: 
+ SpO2 
+ aviso de banda restablecida quitado: 
+ c3 3/7 (GPS apagado): el ejercicio no lleva GPS
+ calendario 
+ casi seguro se restableci
+ con un entrenamiento sin GPS abierto: aqu
+ dBm, conectable 
+ el GPS del iPhone
+ el GPS del iPhone se detuvo (el entrenamiento termina cuando termine la banda)
+ el GPS para 
+ el GPS para otro entrenamiento (tipo 
+ el GPS para un ejercicio que no lo lleva (
+ el GPS: la sesi
+ el aviso de banda restablecida no sali
+ el calendario cambi
+ el ejercicio no lleva GPS: se corta la sesi
+ entrenamiento de la banda con el GPS del iPhone: 
+ entrenamiento de la banda sin su GPS: 
+ h de entrenamiento sin el GPS de la banda 
+ historial de entrenamientos ilegible (
+ junto a Mensajes y agrega WhatsApp, Telegram o las que quieras.
+ la app (sin GPS): se atiende
+ la app no lleva GPS
+ la banda pide GPS: 
+ la banda pide el GPS con la ruta del iPhone en marcha: se le da sobre la misma ruta
+ la banda pide el GPS para otro entrenamiento mientras espera el que inici
+ la banda pregunta por el GPS otra vez: el pr
+ la banda pregunta si el GPS est
+ no lleva GPS: se corta la sesi
+ no se restableci
+ para que tu Fit3 use el GPS del iPhone.
+ por SAP despu
+ puede que se haya restablecido; se muestran los pasos (si vuelve esa identidad, se quitan)
+ puntos del GPS del iPhone
+ que se restablece 
+ que se restableci
+ respondo como Galaxy Wearable
+ restablecer banda pedido desde la app (0B 21) 
+ restablecer banda pedido desde la app para 
+ restablecer banda pedido desde la app, pero sin sesi
+ restableciendo de f
+ se apaga el GPS del iPhone
+ se suelta el GPS del iPhone hasta que la banda siga
+ sin GPS la banda no avisa si paus
+ su GPS)
+$s7Combine16ObservableObjectP
+$s7SwiftUI10AnimatableP
+$s7SwiftUI19UIViewRepresentableP
+$s7SwiftUI29UIViewControllerRepresentableP
+$ss12CaseIterableP
+$ss12IdentifiableP
+$ss21_ObjectiveCBridgeableP
+$ss25ExpressibleByArrayLiteralP
+. En WhatsApp activa tambi
+/System/Library/CoreServices/SystemVersion.plist
+/usr/lib/swift/libswiftUniformTypeIdentifiers.dylib
+0A repetir estado del GPS
+4spo2_
+4typet
+4typetSg
+; no se da por restablecida, aviso en la pantalla
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<<opaque return type of accessibilityElement(children: AccessibilityChildBehavior) -> some>>.0
+@executable_path/Frameworks
+AVVideoCodecType
+AnchoMinimoLegible
+AnimatableData
+BLE HID
+BLEManager
+Brillo adaptable
+CFGetTypeID
+CFStringGetTypeID
+Calendar
+CalendarService
+Calendario
+CameraEngine
+CameraPreview
+CameraScreen
+Con GPS 
+Conecta tu banda para restablecerla.
+DeviceType
+Down-casted Array element failed to match the target type
+El GPS del iPhone, la ruta en Apple Salud y el control desde la app son parte de la versi
+Entrenar con GPS
+Fit3Bridge/BLEManager.swift
+Fit3Bridge/CalendarService.swift
+Fit3Bridge/FindPhoneAlert.swift
+Fit3Bridge/PhoneGPS.swift
+Fit3Bridge/RemoteCamera.swift
+Fit3Bridge/WorkoutSession.swift
+GG_AByAKyALyAM_AMSgtGG
+GPS del iPhone apagado en Ajustes de la app
+GPS del iPhone en pausa
+GPS del tel
+GPSCheckpoint
+GPSEstado
+GPSPauseStore
+GPSRouteStore
+GtGGGAGyAMSgGG
+HKCategoryTypeIdentifier
+HKQuantityTypeIdentifier
+HKWorkoutTypeIdentifier
+Hoy, sumando banda, iPhone y otras apps sin contar doble.
+LargeDataAssembler
+LastWorkoutCard
+NAVCaptureDeviceType
+NSArray element failed to match the Swift Array Element type
+Perdonable
+PhoneGPS
+PhoneGPSSettingRow
+PhoneWorkout
+PressableStyle
+ProfileBubble
+RemoteCamera
+RemoteCameraCard
+RemoteCameraCover
+RemoteCameraNotificationDelegate
+Restablecer banda
+Restablecer tu Fit3?
+Restableciendo tu banda
+Restableciste tu banda?
+SAP ?: frame inv
+SAP notify activo
+SAP notify suscrito
+SAPFragmentAssembler
+SaySo12HKSampleTypeCG
+SaySo9HKWorkoutCGSg
+ScCySaySo9HKWorkoutCGSg
+SccySo14HKWorkoutRouteC
+SccySo9HKWorkoutCSg
+Se restablecer
+ShySo12HKSampleTypeCG
+Si inicias un entrenamiento desde la banda, la banda te avisa que el GPS del iPhone requiere la versi
+Si sigue igual, restablece la banda, olv
+Sin GPS 
+Sin GPS, con metas de tiempo y calor
+SleepSession
+SleepStage
+So12HKSampleTypeC3key_SaySo0A0CG5valuet
+So12MPVolumeViewC
+So12MPVolumeViewCSg
+So14HKCategoryTypeC
+So14HKQuantityTypeC
+So16CBCharacteristicC
+So16CBCharacteristicCSg
+So9CBServiceC
+So9HKWorkoutC_Sdt
+SpO2Record
+StressRecord
+TX SAP fall
+Tracker
+Tu Fit3 no tiene GPS. En caminatas, carreras y paseos en bici le pide la ubicaci
+Tu Fit3 recibe del GPS del iPhone la distancia y la ruta al caminar, correr o andar en bici. La ruta se guarda en Apple Salud.
+Tu Fit3 se restableci
+Tu banda guarda tu actividad hasta que desbloquees Fit3 Bridge. Si la restableces, esa actividad se borra.
+Tu ruta con el GPS del iPhone, en vivo en tu Fit3.
+UIViewControllerType
+UIViewType
+Unavailable
+UnwrappedType
+Usa el GPS de tu iPhone en tus entrenamientos
+Usar el GPS del iPhone en entrenamientos
+ValueType
+View.task @ Fit3Bridge/ProfileBubble.swift:
+View.task @ Fit3Bridge/RemoteCamera.swift:
+View.task @ Fit3Bridge/WorkoutScreen.swift:
+WeatherService
+WhatsApp
+WhatsApp, Telegram
+Workout
+Workout (borrar)
+WorkoutActivityAttributes
+WorkoutCTAStyle
+WorkoutCard
+WorkoutCheckpoint
+WorkoutCover
+WorkoutGoalTile
+WorkoutHistoryView
+WorkoutLive
+WorkoutLiveView
+WorkoutMap
+WorkoutPauseIntent
+WorkoutPermissionView
+WorkoutPreviaView
+WorkoutScreen
+WorkoutSelectorView
+WorkoutSession
+WorkoutStatTile
+WorkoutSummaryView
+activityType
+addAttachmentData:mimeType:fileName:
+addResourceWithType:data:options:
+addWorkoutEvents:completion:
+arrow.triangle.2.circlepath.camera
+artist
+askedMusicAuth
+authorizationStatusForEntityType:
+authorizationStatusForType:
+available
+availablePhotoCodecTypes
+bandModesSleepBySchedule
+bloodType
+calendar
+calendarItemIdentifier
+calendario
+camera
+canal SAP listo 
+categorySampleWithType:value:startDate:endDate:device:metadata:
+characteristics
+com.fit3bridge.camera
+conGPS
+conectado (link BLE): 
+deleteObjectsOfType:predicate:withCompletion:
+deletingWorkout
+discardWorkout
+discoverCharacteristics:forService:
+discoverServices:
+discoverySessionWithDeviceTypes:mediaType:position:
+doubleForKey:
+doubleValueForUnit:
+el ejercicio no lleva GPS: su sesi
+findPhone
+finishRouteWithWorkout:metadata:completion:
+finishWorkoutWithCompletion:
+floorsType
+focusFilterTurnedOnSleep
+focusFilterWantsSleep
+fono o desvincula la banda en Galaxy Wearable.
+gpsBanda
+gpsDeLaBanda
+gpsEnSesion
+gpsPrevio
+gpsStatus
+health-metrics.json
+hiddenVolumeView
+hrService
+https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+initWithQuantityType:quantitySamplePredicate:options:anchorDate:intervalComponents:
+initWithQuantityType:quantitySamplePredicate:options:completionHandler:
+initWithSampleType:predicate:limit:sortDescriptors:resultsHandler:
+isHealthDataAvailable
+isLowPowerModeEnabled
+isNotifying
+isProtectedDataAvailable
+lMsg
+lastSapRxAt
+maxSpo2
+maximumWriteValueLengthForType:
+minSpo2
+music
+musicQueryInFlight
+n OFF (cmd 0F)
+n ON (cmd 0D)
+n RX SAP despu
+n de GPS
+n de GPS (hace 
+n de GPS a medias, pero ya es vieja (
+n de GPS de la banda
+n de GPS de la banda en marcha: sigue en ella
+n de GPS de la banda sigue y la guarda al terminar
+n de GPS en el mismo entrenamiento (02 y 01 seguidos)
+n de GPS en un ejercicio sin GPS: no es el fin del entrenamiento
+n de GPS en un ejercicio sin GPS: no se toma como el fin del entrenamiento
+n de GPS que pidi
+n de GPS se apaga en plena pausa autom
+n de GPS ya no se retoma: se cierra la pausa
+n de GPS: se reanuda
+nextTrack
+no compatible (unsupported)
+no puede dar GPS: 
+notifyRequestedAt
+o disponible
+outputVolume
+peripheral:didCompleteChannelSoundingSession:
+peripheral:didDiscoverCharacteristicsForService:error:
+peripheral:didDiscoverDescriptorsForCharacteristic:error:
+peripheral:didDiscoverIncludedServicesForService:error:
+peripheral:didDiscoverServices:
+peripheral:didModifyServices:
+peripheral:didOpenL2CAPChannel:error:
+peripheral:didReceiveChannelSoundingProcedureResults:error:
+peripheral:didUpdateNotificationStateForCharacteristic:error:
+peripheral:didUpdateValueForCharacteristic:error:
+peripheral:didWriteValueForCharacteristic:error:
+phoneGPS.enabled
+portType
+predicateForEventsWithStartDate:endDate:calendars:
+predicateForObjectsFromWorkout:
+previousTrack
+quantitySampleWithType:quantity:startDate:endDate:
+quantitySampleWithType:quantity:startDate:endDate:device:metadata:
+quantityWithUnit:doubleValue:
+readValueForCharacteristic:
+requestAccessForMediaType:completionHandler:
+requestAuthorizationToShareTypes:readTypes:completion:
+restableciste tu banda?
+retrieveConnectedPeripheralsWithServices:
+s de pedir el GPS: el reloj empieza ah
+sampleType
+sapAcks
+sapNotifyActive
+sapNotifyPrefix
+sapService
+sapSessionSerial
+sapSessionStarted
+sapWriteChar
+sapWritePrefix
+sapWrites
+scanForPeripheralsWithServices:options:
+services
+setActivityType:
+setBatteryMonitoringEnabled:
+setDouble:forKey:
+setEnabled:
+setLocationType:
+setNotifyValue:forCharacteristic:
+setSwimmingLocationType:
+sf:figure.table.tennis
+sf:figure.track.and.field
+sica de Apple Music. iOS no deja que otras apps controlen Spotify o YouTube Music.
+sica, clima y calendario a la banda
+sica, clima y calendario en tu banda
+sico. El GPS del iPhone en entrenamientos es parte de la versi
+sinGPS
+sleep
+sleepMinutes
+sleepNow
+sleepType
+spo2
+spo2Type
+stopSinGPS
+stress
+stress-histogram.bin
+systemMusicPlayer
+temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,wind_direction_10m,uv_index
+temperature_2m,weather_code,precipitation_probability,is_day
+text.bubble.fill
+tracker
+tula borrada solo vuelve si restableces la banda.
+type
+unsupportedGroupType
+v24@?0@"HKWorkout"8@"NSError"16
+v24@?0@"HKWorkoutRoute"8@"NSError"16
+v40@0:8@"CBPeripheral"16@"CBChannelSoundingProcedureResults"24@"NSError"32
+v40@0:8@"CBPeripheral"16@"CBCharacteristic"24@"NSError"32
+v40@0:8@"CBPeripheral"16@"CBL2CAPChannel"24@"NSError"32
+v40@0:8@"CBPeripheral"16@"CBService"24@"NSError"32
+viewWillDisappear:
+waterType
+weather_code
+weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset
+whatsapp
+workout-en-curso-respaldo.json
+workout-en-curso.json
+workout.autoPause
+workout.recientes.estatico
+workout.recientes.gps
+workoutEventWithType:dateInterval:metadata:
+workoutRouteType
+workoutType
+workouts
+workouts-respaldo-
+writeValue:forCharacteristic:type:
+yA2DGA11_yAMSgGGtGG
+yA2EGA11_yAMSgGGtGG
+yA30_A30_G_ARtGGA_GA1_G_Qo_ACyADyADyADyA54_AGyAMSgGGA62_GA65_G_ADyADyA6_ALy
+yAMSgGGQo_GG
+yAMSgGGQo_GG_Qo_
+yAMSgGGtGG
+yARG_Qo_AGyAMSgGG
+yARG_Qo_AGyAMSgGGA29_GtGGtGGA4_G
+ySSShySo12HKSampleTypeCGG
+ySaySSGSSAPyAR_ARtGGtGSgt
+ySo12HKObjectTypeCG
+ySo12HKSampleTypeC3key_SaySo0A0CG5valuetG
+ySo12HKSampleTypeCG
+ySo12HKSampleTypeCSaySo0A0CGG
+ySo12HKSampleTypeC_G
+ySo12NSUnitVolumeCG
+ySo12NSUnitVolumeC_G
+ySo12NSUnitVolumeC__G
+ySo14HKQuantityTypeC4type_SaySSG3idstG
+ySo9HKWorkoutC_SdtG
+ya hay enlace BLE (

@@ -28,6 +28,7 @@ public enum HealthCodec {
         case stress = 19
         case exerciseManual = 27
         case spo2 = 112
+        case dayCalories = 124
         case activityDaySummary = 126
         case exerciseNew = 128
         case pedometerDaySummary = 147
@@ -75,6 +76,10 @@ public enum HealthCodec {
             self.remMinutes = remMinutes
             self.awakeMinutes = awakeMinutes
         }
+
+        public var totalMinutes: Int {
+            max(0, Int(end.timeIntervalSince(start) / 60))
+        }
     }
 
     public struct SpO2Reading: Equatable, Sendable {
@@ -108,6 +113,10 @@ public enum HealthCodec {
         public let calories: Int
         public let distanceMeters: Int
 
+        public var name: String {
+            WorkoutCatalog.name(for: activityType)
+        }
+
         public init(activityType: Int, start: Date, end: Date, calories: Int = 0, distanceMeters: Int = 0) {
             self.activityType = activityType
             self.start = start
@@ -115,6 +124,44 @@ public enum HealthCodec {
             self.calories = calories
             self.distanceMeters = distanceMeters
         }
+    }
+
+    public struct DaySummary: Equatable, Sendable {
+        public let steps: Int
+        public let calories: Int
+        public let distanceMeters: Int
+        public let floors: Int
+        public let timestamp: Date
+
+        public init(steps: Int = 0, calories: Int = 0, distanceMeters: Int = 0, floors: Int = 0, timestamp: Date = Date()) {
+            self.steps = steps
+            self.calories = calories
+            self.distanceMeters = distanceMeters
+            self.floors = floors
+            self.timestamp = timestamp
+        }
+    }
+
+    public struct HeartRateSummary: Equatable, Sendable {
+        public let min: Int
+        public let max: Int
+        public let mean: Int
+        public let latest: HeartRateReading
+    }
+
+    public static func summarizeHeartRates(_ readings: [HeartRateReading]) -> HeartRateSummary? {
+        guard let first = readings.first else { return nil }
+        var minBpm = first.bpm
+        var maxBpm = first.bpm
+        var sum = 0
+        var latest = first
+        for r in readings {
+            if r.bpm < minBpm { minBpm = r.bpm }
+            if r.bpm > maxBpm { maxBpm = r.bpm }
+            if r.timestamp >= latest.timestamp { latest = r }
+            sum += r.bpm
+        }
+        return HeartRateSummary(min: minBpm, max: maxBpm, mean: sum / readings.count, latest: latest)
     }
 
     public static func date(fromModenSeconds seconds: UInt32) -> Date {
@@ -206,6 +253,8 @@ public enum HealthCodec {
         public var sleeps: [SleepSession] = []
         public var stresses: [StressReading] = []
         public var spo2s: [SpO2Reading] = []
+        public var workouts: [WorkoutRecord] = []
+        public var daySummaries: [DaySummary] = []
     }
 
     public final class LargeDataReceiver {
@@ -277,7 +326,7 @@ public enum HealthCodec {
                     i += n
                     if hasNext == 0 { break }
                 }
-            } else if tag == 16 || tag == 19 || tag == 112 {
+            } else if tag == 16 || tag == 19 || tag == 112 || tag == 12 || tag == 27 || tag == 128 || tag == 124 || tag == 126 || tag == 147 {
                 while i + 5 <= bytes.count {
                     let hasNext = bytes[i]
                     let n = Int(readU32(bytes, i + 1))
@@ -287,6 +336,8 @@ public enum HealthCodec {
                     if tag == 16, let sleep = parseSleepRecord(block) { out.sleeps.append(sleep) }
                     else if tag == 19, let stress = parseStressRecord(block) { out.stresses.append(stress) }
                     else if tag == 112, let spo2 = parseSpO2Record(block) { out.spo2s.append(spo2) }
+                    else if tag == 12 || tag == 27 || tag == 128, let workout = parseWorkoutRecord(block) { out.workouts.append(workout) }
+                    else if tag == 124 || tag == 126 || tag == 147, let summary = parseDaySummaryRecord(block) { out.daySummaries.append(summary) }
                     i += n
                     if hasNext == 0 { break }
                 }
@@ -451,6 +502,87 @@ public enum HealthCodec {
         }
         guard let v = spo2, (50...100).contains(v) else { return nil }
         return SpO2Reading(percent: v, timestamp: ts)
+    }
+
+    private static func parseWorkoutRecord(_ b: [UInt8]) -> WorkoutRecord? {
+        var i = 0
+        var activityType: Int?
+        var startTs: Date?
+        var endTs: Date?
+        var calories = 0
+        var distanceMeters = 0
+        while i < b.count {
+            let tag = b[i]; i += 1
+            switch tag {
+            case 1, 2, 3, 5, 151, 153:
+                guard i + 4 <= b.count else { return nil }
+                if tag == 1 { startTs = date(fromModenSeconds: readU32(b, i)) }
+                else if tag == 2 { endTs = date(fromModenSeconds: readU32(b, i)) }
+                i += 4
+            case 64, 65: // activity type (u32 LE)
+                guard i + 4 <= b.count else { return nil }
+                if tag == 64 || activityType == nil {
+                    activityType = Int(readU32(b, i))
+                }
+                i += 4
+            case 16, 66: // calories (f32 LE)
+                guard i + 4 <= b.count else { return nil }
+                calories = Int(readF32(b, i).rounded())
+                i += 4
+            case 17, 67: // distance (f32 LE)
+                guard i + 4 <= b.count else { return nil }
+                distanceMeters = Int(readF32(b, i).rounded())
+                i += 4
+            default:
+                return nil
+            }
+        }
+        guard let act = activityType, let s = startTs else { return nil }
+        let e = endTs ?? s
+        return WorkoutRecord(activityType: act, start: s, end: max(s, e), calories: max(0, calories), distanceMeters: max(0, distanceMeters))
+    }
+
+    private static func parseDaySummaryRecord(_ b: [UInt8]) -> DaySummary? {
+        var i = 0
+        var steps = 0
+        var calories = 0
+        var distanceMeters = 0
+        var floors = 0
+        var ts = Date()
+        var sawMetric = false
+        while i < b.count {
+            let tag = b[i]; i += 1
+            switch tag {
+            case 1, 2, 3, 5, 151, 153:
+                guard i + 4 <= b.count else { return nil }
+                if tag == 1 || tag == 2 { ts = date(fromModenSeconds: readU32(b, i)) }
+                i += 4
+            case 16: // day kcal (campo 16 / 0x7C)
+                guard i + 4 <= b.count else { return nil }
+                calories = Int(readF32(b, i).rounded())
+                sawMetric = true
+                i += 4
+            case 17: // distance
+                guard i + 4 <= b.count else { return nil }
+                distanceMeters = Int(readF32(b, i).rounded())
+                sawMetric = true
+                i += 4
+            case 18: // steps
+                guard i + 4 <= b.count else { return nil }
+                steps = Int(readU32(b, i))
+                sawMetric = true
+                i += 4
+            case 19: // floors
+                guard i + 4 <= b.count else { return nil }
+                floors = Int(readU32(b, i))
+                sawMetric = true
+                i += 4
+            default:
+                return nil
+            }
+        }
+        guard sawMetric else { return nil }
+        return DaySummary(steps: max(0, steps), calories: max(0, calories), distanceMeters: max(0, distanceMeters), floors: max(0, floors), timestamp: ts)
     }
 
     private static func readU32(_ b: [UInt8], _ offset: Int) -> UInt32 {

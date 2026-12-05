@@ -1,4 +1,5 @@
 import SwiftUI
+import Fit3Kit
 
 struct ContentView: View {
     @EnvironmentObject var band: BandManager
@@ -6,30 +7,56 @@ struct ContentView: View {
     @EnvironmentObject var healthKit: HealthKitManager
     @EnvironmentObject var spotify: SpotifyController
     @EnvironmentObject var weather: WeatherService
+    @EnvironmentObject var calendar: CalendarService
+    @EnvironmentObject var findPhone: FindPhoneAlert
+
     @State private var showingScanner = false
     @FocusState private var spotifyFieldFocused: Bool
     @State private var callsEnabled = CallMonitor.shared.enabled
     @State private var missedCalls = CallMonitor.shared.notifyMissed
     @State private var keepAlive = KeepAlive.shared.enabled
 
+    private let stepGoal = 10_000
+    private let metricColumns = [
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12),
+    ]
+
     var body: some View {
         NavigationStack {
-            List {
-                statusSection
-                if band.hasSavedBand { actionsSection }
-                bandHealthSection
-                weatherSection
-                spotifySection
-                healthSection
-                alertsSection
-                Section("Help & debugging") {
-                    NavigationLink("Set up SMS forwarding (Shortcuts)") { ShortcutsHelpView() }
-                    NavigationLink("Protocol log") { LogView() }
+            ScrollView {
+                LazyVStack(spacing: 14) {
+                    if findPhone.isRinging {
+                        findPhoneBanner
+                    }
+                    bandHeroCard
+                    activityCard
+                    metricsGrid
+                    lastWorkoutCard
+                    weatherCard
+                    musicSpotifyCard
+                    if band.hasSavedBand {
+                        smartFeaturesCard
+                    }
+                    callsBackgroundCard
+                    appleHealthCard
+                    helpDebugCard
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
             }
-            .navigationTitle("Fit3 GodPasha")
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Fit3 GodPasha 2")
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showingScanner = true
+                    } label: {
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                    }
+                    .accessibilityLabel("Scan for Galaxy Fit3")
+                }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Done") { spotifyFieldFocused = false }
@@ -39,200 +66,488 @@ struct ContentView: View {
         }
     }
 
-    private var statusSection: some View {
-        Section {
+    // MARK: - Find Phone Banner
+
+    private var findPhoneBanner: some View {
+        DashboardCard {
+            HStack(spacing: 12) {
+                Image(systemName: "bell.and.waves.left.and.right.fill")
+                    .font(.title2)
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color.red)
+                    .clipShape(Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Find My Phone Active")
+                        .font(.headline)
+                    Text("Your Galaxy Fit3 is ringing this iPhone")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("I Found It") {
+                    band.stopFindPhoneAlert()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+            }
+        }
+    }
+
+    // MARK: - Band Hero Card
+
+    private var bandHeroCard: some View {
+        DashboardCard {
             HStack(spacing: 14) {
-                Image(systemName: "applewatch.side.right")
-                    .font(.system(size: 36))
-                    .foregroundStyle(band.isReady ? .green : .secondary)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: band.isReady ? [.blue, .indigo] : [.gray.opacity(0.4), .gray.opacity(0.2)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 56, height: 56)
+                    Image(systemName: "applewatch.side.right")
+                        .font(.system(size: 28, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(band.bandName ?? "No band").font(.headline)
-                    Text(band.phase.rawValue).font(.subheadline).foregroundStyle(.secondary)
+                    Text(band.bandName ?? "No Galaxy Fit3")
+                        .font(.title3.bold())
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(band.isReady ? Color.green : Color.orange)
+                            .frame(width: 8, height: 8)
+                        Text(band.phase.rawValue)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                     if let v = band.softwareVersion {
-                        Text("Firmware \(v)").font(.caption).foregroundStyle(.secondary)
+                        Text("Firmware \(v)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
                 if let b = band.battery {
-                    Label("\(b.percent)%", systemImage: b.charging ? "battery.100.bolt" : batteryIcon(b.percent))
-                        .font(.subheadline.monospacedDigit())
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Label("\(b.percent)%", systemImage: b.charging ? "battery.100.bolt" : batteryIcon(b.percent))
+                            .font(.subheadline.bold().monospacedDigit())
+                            .foregroundStyle(b.percent <= 15 && !b.charging ? .red : .primary)
+                        Text(b.charging ? "Charging" : "Battery")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
-            .padding(.vertical, 4)
+
             if !band.lastResult.isEmpty {
-                Text(band.lastResult).font(.footnote).foregroundStyle(.secondary)
+                Text(band.lastResult)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            Button(band.hasSavedBand ? "Choose a different band" : "Find my Galaxy Fit3") {
-                showingScanner = true
-            }
-        }
-    }
 
-    private var actionsSection: some View {
-        Section("Band") {
-            Button("Send test notification") { band.sendTestNotification() }
-                .disabled(!band.isReady)
-            Button("Test call alert (rings 10 s)") { band.sendTestCall() }
-                .disabled(!band.isReady)
-            NavigationLink("Watch faces") { WatchFacesView() }
-                .disabled(!band.isReady)
-            Button("Sync time") { band.syncTime() }
-                .disabled(!band.isReady)
-            Button("Refresh battery") { band.requestBattery() }
-                .disabled(!band.isReady)
-            Button("Find my band") { band.findMyBand() }
-                .disabled(!band.isReady)
-            Button("Reconnect") { band.reconnect() }
-            Button("Forget band", role: .destructive) { band.forgetBand() }
-        }
-    }
+            HStack(spacing: 10) {
+                if band.hasSavedBand {
+                    Button {
+                        band.syncHealth()
+                    } label: {
+                        Label(bandHealth.isSyncing ? "Syncing…" : "Sync", systemImage: "arrow.triangle.2.circlepath")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!band.isReady || bandHealth.isSyncing)
 
-    private var bandHealthSection: some View {
-        Section {
-            HStack {
-                Label("Steps today", systemImage: "figure.walk")
-                Spacer()
-                Text("\(bandHealth.todaySteps)")
-                    .font(.headline.monospacedDigit())
-            }
-            HStack {
-                Label("Distance", systemImage: "map")
-                Spacer()
-                Text(String(format: "%.2f km", Double(bandHealth.todayDistanceMeters) / 1000.0))
-                    .monospacedDigit()
-            }
-            HStack {
-                Label("Calories", systemImage: "flame.fill")
-                    .foregroundStyle(.orange)
-                Spacer()
-                Text("\(bandHealth.todayCalories) kcal")
-                    .monospacedDigit()
-            }
-            HStack {
-                Label("Heart rate", systemImage: "heart.fill")
-                    .foregroundStyle(.red)
-                Spacer()
-                Text(bandHealth.latestHeartRate.map { "\($0) BPM" } ?? "—")
-                    .monospacedDigit()
-            }
-            HStack {
-                Label("Blood oxygen (SpO2)", systemImage: "lungs.fill")
-                    .foregroundStyle(.blue)
-                Spacer()
-                Text(bandHealth.latestSpO2.map { "\($0)%" } ?? "—")
-                    .monospacedDigit()
-            }
-            HStack {
-                Label("Stress", systemImage: "brain.head.profile")
-                    .foregroundStyle(.purple)
-                Spacer()
-                Text(bandHealth.latestStress.map { "\($0) / 100" } ?? "—")
-                    .monospacedDigit()
-            }
-            if let sleepMins = bandHealth.lastSleepMinutes {
-                HStack {
-                    Label("Sleep", systemImage: "bed.double.fill")
-                        .foregroundStyle(.indigo)
-                    Spacer()
-                    Text("\(sleepMins / 60)h \(sleepMins % 60)m")
-                        .monospacedDigit()
+                    Button {
+                        band.findMyBand()
+                    } label: {
+                        Label("Find Band", systemImage: "speaker.wave.2.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!band.isReady)
+                } else {
+                    Button {
+                        showingScanner = true
+                    } label: {
+                        Label("Find my Galaxy Fit3", systemImage: "magnifyingglass")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
             }
-            Button(bandHealth.isSyncing ? "Syncing…" : "Sync health from band") {
-                band.syncHealth()
+        }
+    }
+
+    // MARK: - Activity Card
+
+    private var activityCard: some View {
+        DashboardCard {
+            CardHeader(
+                title: "Daily Activity",
+                icon: "flame.fill",
+                color: .orange,
+                trailing: bandHealth.lastSyncDate.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Not synced"
+            )
+
+            HStack(spacing: 16) {
+                ActivityRingView(
+                    progress: Double(bandHealth.todaySteps) / Double(stepGoal),
+                    steps: bandHealth.todaySteps
+                )
+
+                VStack(alignment: .leading, spacing: 8) {
+                    activityStatRow(
+                        icon: "figure.walk",
+                        color: .green,
+                        label: "Steps",
+                        value: "\(bandHealth.todaySteps) / \(stepGoal)"
+                    )
+                    activityStatRow(
+                        icon: "map.fill",
+                        color: .blue,
+                        label: "Distance",
+                        value: String(format: "%.2f km", Double(bandHealth.todayDistanceMeters) / 1000.0)
+                    )
+                    activityStatRow(
+                        icon: "flame.fill",
+                        color: .orange,
+                        label: "Calories",
+                        value: "\(bandHealth.todayCalories) kcal"
+                    )
+                    if bandHealth.todayFloors > 0 {
+                        activityStatRow(
+                            icon: "stairs",
+                            color: .teal,
+                            label: "Floors",
+                            value: "\(bandHealth.todayFloors)"
+                        )
+                    }
+                }
             }
-            .disabled(!band.isReady || bandHealth.isSyncing)
+
             Text(bandHealth.syncStatus)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-        } header: {
-            Text("Band Health (In-App)")
-        } footer: {
-            Text("Syncs directly from your Galaxy Fit3 without needing a paid Apple HealthKit certificate.")
         }
     }
 
-    private var weatherSection: some View {
-        Section {
-            HStack {
-                Label("Forecast", systemImage: "cloud.sun.fill")
-                    .foregroundStyle(.cyan)
-                Spacer()
-                Text(weather.lastWeatherSummary)
+    private func activityStatRow(icon: String, color: Color, label: String, value: String) -> some View {
+        HStack {
+            Image(systemName: icon)
+                .font(.caption)
+                .foregroundStyle(color)
+                .frame(width: 16)
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(value)
+                .font(.subheadline.bold().monospacedDigit())
+        }
+    }
+
+    // MARK: - Health Metrics Grid
+
+    private var metricsGrid: some View {
+        LazyVGrid(columns: metricColumns, spacing: 12) {
+            MetricTileCard(
+                title: "Heart Rate",
+                icon: "heart.fill",
+                color: .red,
+                value: bandHealth.latestHeartRate.map { "\($0)" } ?? "—",
+                unit: "BPM",
+                subtitle: heartRateSubtitle
+            )
+
+            MetricTileCard(
+                title: "Blood Oxygen",
+                icon: "lungs.fill",
+                color: .cyan,
+                value: bandHealth.latestSpO2.map { "\($0)" } ?? "—",
+                unit: "%",
+                subtitle: bandHealth.latestSpO2 != nil ? "SpO2 saturation" : "No reading yet"
+            )
+
+            MetricTileCard(
+                title: "Stress",
+                icon: "brain.head.profile",
+                color: .purple,
+                value: bandHealth.latestStress.map { "\($0)" } ?? "—",
+                unit: "/ 100",
+                subtitle: stressSubtitle
+            )
+
+            MetricTileCard(
+                title: "Sleep",
+                icon: "bed.double.fill",
+                color: .indigo,
+                value: sleepValue,
+                unit: "",
+                subtitle: sleepSubtitle
+            )
+        }
+    }
+
+    private var heartRateSubtitle: String {
+        if let min = bandHealth.heartRateMin, let max = bandHealth.heartRateMax {
+            return "Range \(min)–\(max) BPM"
+        }
+        if let ts = bandHealth.heartRateTimestamp {
+            return ts.formatted(date: .omitted, time: .shortened)
+        }
+        return "Tap Sync to fetch"
+    }
+
+    private var stressSubtitle: String {
+        guard let s = bandHealth.latestStress else { return "No reading yet" }
+        switch s {
+        case ..<30: return "Relaxed"
+        case ..<60: return "Moderate"
+        case ..<80: return "Elevated"
+        default: return "High"
+        }
+    }
+
+    private var sleepValue: String {
+        guard let mins = bandHealth.lastSleepMinutes else { return "—" }
+        return "\(mins / 60)h \(mins % 60)m"
+    }
+
+    private var sleepSubtitle: String {
+        if let deep = bandHealth.lastSleepDeepMinutes, let rem = bandHealth.lastSleepRemMinutes, (deep + rem) > 0 {
+            return "Deep \(deep)m · REM \(rem)m"
+        }
+        return bandHealth.lastSleepMinutes != nil ? "Last recorded sleep" : "No sleep data yet"
+    }
+
+    // MARK: - Last Workout Card
+
+    private var lastWorkoutCard: some View {
+        DashboardCard {
+            CardHeader(
+                title: "Last Workout",
+                icon: "figure.run",
+                color: .mint,
+                trailing: bandHealth.latestWorkout.map { $0.end.formatted(date: .abbreviated, time: .shortened) }
+            )
+
+            if let workout = bandHealth.latestWorkout {
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(workout.name)
+                            .font(.title3.bold())
+                        Text("ID #\(workout.activityType) · \(workout.durationMinutes) min")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text("\(workout.calories) kcal")
+                            .font(.subheadline.bold().monospacedDigit())
+                            .foregroundStyle(.orange)
+                        if workout.distanceMeters > 0 {
+                            Text(String(format: "%.2f km", Double(workout.distanceMeters) / 1000.0))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } else {
+                Text("No workouts synced yet. Complete a workout on your Fit3 and tap Sync.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            Button(weather.isFetching ? "Updating weather…" : "Sync weather to band") {
-                band.syncWeather()
-            }
-            .disabled(!band.isReady || weather.isFetching)
-        } header: {
-            Text("Weather")
         }
     }
 
-    private var spotifySection: some View {
-        Section {
+    // MARK: - Weather Card
+
+    private var weatherCard: some View {
+        DashboardCard {
+            CardHeader(title: "Weather", icon: "cloud.sun.fill", color: .cyan)
+            HStack {
+                Text(weather.lastWeatherSummary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button(weather.isFetching ? "Updating…" : "Sync") {
+                    band.syncWeather()
+                }
+                .buttonStyle(.bordered)
+                .disabled(!band.isReady || weather.isFetching)
+            }
+        }
+    }
+
+    // MARK: - Music & Spotify Card
+
+    private var musicSpotifyCard: some View {
+        DashboardCard {
+            CardHeader(
+                title: "Music & Spotify",
+                icon: "music.note",
+                color: .green,
+                trailing: spotify.isConnected ? "Connected" : "Apple Music / Spotify"
+            )
+
+            if spotify.isConnected && !spotify.trackTitle.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "waveform")
+                        .foregroundStyle(.green)
+                    Text("\(spotify.trackTitle) — \(spotify.trackArtist)")
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                }
+            }
+
             TextField("Spotify Dashboard Client ID (32 chars)", text: $spotify.clientID)
                 .focused($spotifyFieldFocused)
                 .submitLabel(.done)
                 .onSubmit { spotifyFieldFocused = false }
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .textFieldStyle(.roundedBorder)
                 .font(.footnote.monospaced())
-            if spotify.isConnected {
-                if !spotify.trackTitle.isEmpty {
-                    Text("\(spotify.trackTitle) — \(spotify.trackArtist)")
-                        .font(.subheadline)
-                }
-                Button("Disconnect Spotify", role: .destructive) {
-                    spotify.disconnect()
-                }
-            } else {
-                Button("Connect Spotify") {
-                    spotify.connect()
-                }
-            }
-            Text(spotify.statusText)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } header: {
-            Text("Spotify Control")
-        } footer: {
-            Text("Create an app at developer.spotify.com/dashboard with Redirect URI fit3godpasha://spotify-callback and Bundle ID com.fit3companion.app, then paste its 32-char Client ID above.")
-        }
-    }
 
-    private var healthSection: some View {
-        Section("Apple Health") {
             HStack {
-                Label(healthKit.isAuthorized ? "Connected" : "Not connected",
-                      systemImage: healthKit.isAuthorized ? "heart.fill" : "heart")
-                    .foregroundStyle(healthKit.isAuthorized ? .red : .secondary)
+                if spotify.isConnected {
+                    Button("Disconnect Spotify", role: .destructive) {
+                        spotify.disconnect()
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    Button("Connect Spotify") {
+                        spotify.connect()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
+                }
                 Spacer()
-                if let lastSync = healthKit.lastSyncDate {
-                    Text(lastSync, style: .relative)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                Text(spotify.statusText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            if !healthKit.isAuthorized {
-                Button("Connect Apple Health") {
-                    Task { await healthKit.requestAuthorization() }
-                }
-            }
-            if let error = healthKit.authorizationError {
-                Text(error.contains("com.apple.developer.healthkit")
-                     ? "Apple Health sync requires a paid Apple Developer account (free SideStore/Sideloadly signing strips HealthKit)."
-                     : error)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-            }
+
+            Text("Redirect URI: fit3godpasha://spotify-callback · Bundle ID: com.fit3godpasha2.app")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
     }
 
-    private var alertsSection: some View {
-        Section {
+    // MARK: - Smart Features Card
+
+    private var smartFeaturesCard: some View {
+        DashboardCard {
+            CardHeader(title: "Band Features", icon: "sparkles", color: .blue)
+
+            VStack(spacing: 10) {
+                HStack {
+                    Label("Calendar sync", systemImage: "calendar")
+                    Spacer()
+                    if calendar.isAuthorized {
+                        Button("Sync (\(calendar.todayEventCount))") {
+                            band.syncCalendar()
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(!band.isReady)
+                    } else {
+                        Button("Allow Access") {
+                            Task {
+                                if await calendar.requestAccess(), band.isReady {
+                                    band.syncCalendar()
+                                }
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+
+                Divider()
+
+                Toggle(isOn: $band.workoutGpsSharingEnabled) {
+                    Label("Share phone GPS for workouts", systemImage: "location.fill")
+                }
+
+                Divider()
+
+                Toggle(isOn: Binding(
+                    get: { band.remoteCameraActive },
+                    set: { band.setRemoteCameraActive($0) }
+                )) {
+                    Label("Remote camera shutter", systemImage: "camera.fill")
+                }
+                .disabled(!band.isReady)
+
+                Divider()
+
+                NavigationLink {
+                    WatchFacesView()
+                } label: {
+                    HStack {
+                        Label("Watch faces", systemImage: "applewatch.watchface")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .disabled(!band.isReady)
+
+                Divider()
+
+                NavigationLink {
+                    BandControlsView()
+                } label: {
+                    HStack {
+                        Label("Display & band controls", systemImage: "slider.horizontal.3")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+
+                Divider()
+
+                NavigationLink {
+                    MedicalInfoView()
+                } label: {
+                    HStack {
+                        Label("Emergency medical info", systemImage: "cross.case.fill")
+                            .foregroundStyle(.red)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+
+                Divider()
+
+                HStack(spacing: 10) {
+                    Button("Test notification") { band.sendTestNotification() }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity)
+                        .disabled(!band.isReady)
+                    Button("Test call (10 s)") { band.sendTestCall() }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity)
+                        .disabled(!band.isReady)
+                }
+            }
+            .font(.subheadline)
+        }
+    }
+
+    // MARK: - Calls & Background Card
+
+    private var callsBackgroundCard: some View {
+        DashboardCard {
+            CardHeader(title: "Calls & Background", icon: "phone.fill", color: .purple)
             Toggle("Incoming call alerts", isOn: $callsEnabled)
                 .onChange(of: callsEnabled) { _, v in CallMonitor.shared.enabled = v }
             Toggle("Missed call alerts", isOn: $missedCalls)
@@ -240,12 +555,81 @@ struct ContentView: View {
                 .disabled(!callsEnabled)
             Toggle("Keep running in background", isOn: $keepAlive)
                 .onChange(of: keepAlive) { _, v in KeepAlive.shared.enabled = v }
-        } header: {
-            Text("Calls")
-        } footer: {
-            Text("iOS pauses apps in the background, so call alerts only work reliably with "
-                 + "\"Keep running in background\" on. It plays inaudible silence and uses a little extra battery. "
-                 + "iOS does not let apps see the caller's name.")
+            Text("Keep running in background plays inaudible audio so iOS delivers call and Find Phone alerts reliably.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: - Apple Health Card
+
+    private var appleHealthCard: some View {
+        DashboardCard {
+            CardHeader(title: "Apple Health", icon: "heart.text.square.fill", color: .pink)
+            HStack {
+                Label(
+                    healthKit.isAuthorized ? "Connected" : "Not connected",
+                    systemImage: healthKit.isAuthorized ? "checkmark.circle.fill" : "heart"
+                )
+                .foregroundStyle(healthKit.isAuthorized ? .green : .secondary)
+                Spacer()
+                if let lastSync = healthKit.lastSyncDate {
+                    Text(lastSync, style: .relative)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if !healthKit.isAuthorized {
+                    Button("Connect") {
+                        Task { await healthKit.requestAuthorization() }
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            if let error = healthKit.authorizationError {
+                Text(error.contains("com.apple.developer.healthkit")
+                     ? "Apple Health sync requires a paid Apple Developer account (free SideStore signing strips HealthKit)."
+                     : error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+
+    // MARK: - Help & Debugging Card
+
+    private var helpDebugCard: some View {
+        DashboardCard {
+            CardHeader(title: "Help & Debugging", icon: "wrench.and.screwdriver.fill", color: .gray)
+            NavigationLink {
+                ShortcutsHelpView()
+            } label: {
+                HStack {
+                    Label("SMS forwarding (Shortcuts)", systemImage: "message.fill")
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                }
+            }
+            Divider()
+            NavigationLink {
+                LogView()
+            } label: {
+                HStack {
+                    Label("Protocol log", systemImage: "doc.text.magnifyingglass")
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                }
+            }
+            if band.hasSavedBand {
+                Divider()
+                HStack(spacing: 10) {
+                    Button("Choose band") { showingScanner = true }
+                        .buttonStyle(.bordered)
+                    Button("Reconnect") { band.reconnect() }
+                        .buttonStyle(.bordered)
+                    Spacer()
+                    Button("Forget", role: .destructive) { band.forgetBand() }
+                        .buttonStyle(.bordered)
+                }
+            }
         }
     }
 

@@ -23,7 +23,9 @@ public enum SapService {
     public static let widgets = 15
     public static let quickMessages = 18
     public static let quickPanel = 19
+    public static let remoteCamera = 23
     public static let apps = 24
+    public static let medicalInfo = 29
     public static let otaTransfer = 30
     public static let find = 31
 
@@ -32,12 +34,16 @@ public enum SapService {
         case oobe: return "OOBE"
         case findMyDevice: return "FMD"
         case call: return "CALL"
+        case location: return "GPS"
         case weather: return "WEATHER"
         case watchface: return "FACE"
         case notifications: return "NOTI"
+        case calendar: return "CALENDAR"
         case media: return "MEDIA"
         case health: return "HEALTH"
         case settings: return "SETTINGS"
+        case remoteCamera: return "CAMERA"
+        case medicalInfo: return "MEDICAL"
         case find: return "FIND"
         default: return "SVC\(id)"
         }
