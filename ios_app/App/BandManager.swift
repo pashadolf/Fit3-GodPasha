@@ -55,6 +55,7 @@ final class BandManager: NSObject, ObservableObject {
     @Published private(set) var lastResult = ""
     @Published private(set) var faces: [WatchFaceCodec.Face] = []
     @Published private(set) var facesLoading = false
+    @Published private(set) var isFindingBand = false
     @Published private(set) var remoteCameraActive = false
     @Published private(set) var lastShutterEvent: Date?
     @Published var workoutGpsSharingEnabled: Bool = UserDefaults.standard.bool(forKey: "band.workoutGpsSharing") {
@@ -405,6 +406,7 @@ final class BandManager: NSObject, ObservableObject {
         writeQueue.removeAll()
         writeBusy = false
         writeToken += 1
+        isFindingBand = false
         for handler in ackHandlers.values { handler(.connectionLost) }
         ackHandlers.removeAll()
     }
@@ -518,7 +520,13 @@ final class BandManager: NSObject, ObservableObject {
         case SapService.findMyDevice:
             if let res = FindMyBandCodec.parseStartAlertResponse(message) {
                 log.add("Find My Band response: result=\(res.result) reason=\(res.reason)")
-            } else if message.first == 0x04 {
+                if res.result != 0 {
+                    isFindingBand = false
+                    setTransientResult("Band could not ring (reason \(res.reason))")
+                }
+            } else if SAMessage.parseHeader(message)?.id == FindMyBandCodec.msgStopAlert || message.first == 0x04 {
+                isFindingBand = false
+                setTransientResult("Find My Band stopped")
                 log.add("Find My Band stopped by band")
             }
         case SapService.find:
@@ -671,16 +679,30 @@ final class BandManager: NSObject, ObservableObject {
         }
     }
 
+    private var lastResultToken = 0
+
+    private func setTransientResult(_ text: String, clearAfter seconds: TimeInterval = 3) {
+        lastResult = text
+        lastResultToken += 1
+        let token = lastResultToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.lastResultToken == token, self.lastResult == text else { return }
+            self.lastResult = ""
+        }
+    }
+
     func findMyBand() {
         guard isReady else { return }
+        isFindingBand = true
         send(service: SapService.findMyDevice, FindMyBandCodec.startAlertRequest())
-        lastResult = "Ringing band…"
+        setTransientResult("Ringing band…")
     }
 
     func stopFindMyBand() {
+        isFindingBand = false
         guard isReady else { return }
         send(service: SapService.findMyDevice, FindMyBandCodec.stopAlertRequest())
-        lastResult = "Stopped band ring"
+        setTransientResult("Stopped band ring")
     }
 
     func pushMusicUpdate() {

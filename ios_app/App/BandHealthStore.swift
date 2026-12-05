@@ -254,6 +254,36 @@ final class BandHealthStore: ObservableObject {
         UserDefaults.standard.set(now, forKey: "health.lastSyncDate")
         syncStatus = "Synced \(parsed.steps.count) steps, \(parsed.heartRates.count) HR, \(parsed.workouts.count) workouts"
         Logbook.shared.add("Health sync: \(syncStatus)")
+
+        if HealthKitManager.shared.isAuthorized {
+            let hk = HealthKitManager.shared
+            let stepsToSave = todaySteps
+            let floorsToSave = todayFloors
+            let hrsToSave = parsed.heartRates
+            let spo2sToSave = parsed.spo2s
+            let sleepsToSave = parsed.sleeps
+            let workoutsToSave = parsed.workouts
+            Task {
+                if stepsToSave > 0 {
+                    _ = await hk.writeStepCount(stepsToSave, start: todayStart, end: now)
+                }
+                if floorsToSave > 0 {
+                    _ = await hk.writeFlightsClimbed(floorsToSave, start: todayStart, end: now)
+                }
+                for hr in hrsToSave {
+                    _ = await hk.writeHeartRateSample(bpm: hr.bpm, timestamp: hr.timestamp, sensorContact: hr.sensorContact)
+                }
+                for spo2 in spo2sToSave {
+                    _ = await hk.writeOxygenSaturation(percent: Double(spo2.percent), timestamp: spo2.timestamp)
+                }
+                for sleep in sleepsToSave {
+                    _ = await hk.writeSleepSession(sleep)
+                }
+                for workout in workoutsToSave {
+                    _ = await hk.writeWorkout(workout)
+                }
+            }
+        }
     }
 
     private func extractSeq(_ message: [UInt8]) -> UInt16? {

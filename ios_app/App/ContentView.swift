@@ -160,14 +160,25 @@ struct ContentView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!band.isReady || bandHealth.isSyncing)
 
-                    Button {
-                        band.findMyBand()
-                    } label: {
-                        Label("Find Band", systemImage: "speaker.wave.2.fill")
-                            .frame(maxWidth: .infinity)
+                    if band.isFindingBand {
+                        Button {
+                            band.stopFindMyBand()
+                        } label: {
+                            Label("Cancel Finding", systemImage: "stop.circle.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
+                    } else {
+                        Button {
+                            band.findMyBand()
+                        } label: {
+                            Label("Find Band", systemImage: "speaker.wave.2.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(!band.isReady)
                     }
-                    .buttonStyle(.bordered)
-                    .disabled(!band.isReady)
                 } else {
                     Button {
                         showingScanner = true
@@ -217,14 +228,12 @@ struct ContentView: View {
                         label: "Calories",
                         value: "\(bandHealth.todayCalories) kcal"
                     )
-                    if bandHealth.todayFloors > 0 {
-                        activityStatRow(
-                            icon: "stairs",
-                            color: .teal,
-                            label: "Floors",
-                            value: "\(bandHealth.todayFloors)"
-                        )
-                    }
+                    activityStatRow(
+                        icon: "stairs",
+                        color: .teal,
+                        label: "Floors",
+                        value: "\(bandHealth.todayFloors)"
+                    )
                 }
             }
 
