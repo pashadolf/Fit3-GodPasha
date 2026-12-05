@@ -320,7 +320,15 @@ final class HealthKitManager: ObservableObject {
                 }
             }
             if !samples.isEmpty {
-                try await builder.add(samples)
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    builder.add(samples) { _, error in
+                        if let error {
+                            continuation.resume(throwing: error)
+                        } else {
+                            continuation.resume(returning: ())
+                        }
+                    }
+                }
             }
 
             try await builder.endCollection(at: workout.end)
