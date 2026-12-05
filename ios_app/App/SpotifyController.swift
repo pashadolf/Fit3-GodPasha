@@ -23,7 +23,12 @@ final class SpotifyController: NSObject, ObservableObject {
     @Published private(set) var positionMs: Int64 = 0
 
     private var appRemote: SPTAppRemote?
-    private var accessToken: String?
+    private var accessToken: String? {
+        get { UserDefaults.standard.string(forKey: "spotify.accessToken") }
+        set { UserDefaults.standard.set(newValue, forKey: "spotify.accessToken") }
+    }
+    private var userDisconnected = false
+    private var retryCount = 0
 
     private override init() {
         self.clientID = UserDefaults.standard.string(forKey: "spotify.clientId") ?? ""
@@ -53,6 +58,8 @@ final class SpotifyController: NSObject, ObservableObject {
             remote.connectionParameters.accessToken = token
         }
         self.appRemote = remote
+        self.userDisconnected = false
+        self.retryCount = 0
 
         if remote.isConnected {
             isConnected = true
@@ -60,16 +67,32 @@ final class SpotifyController: NSObject, ObservableObject {
             return
         }
 
-        statusText = "Opening Spotify to authorize…"
         if let token = accessToken {
+            statusText = "Reconnecting to Spotify…"
             remote.connectionParameters.accessToken = token
             remote.connect()
         } else {
+            statusText = "Opening Spotify to authorize…"
             remote.authorizeAndPlayURI("")
         }
     }
 
+    func reconnectIfPossible() {
+        guard !userDisconnected, !isConnected, hasClientID, let token = accessToken else { return }
+        if appRemote == nil {
+            let config = SPTConfiguration(clientID: clientID.trimmingCharacters(in: .whitespacesAndNewlines), redirectURL: Self.redirectURI)
+            let remote = SPTAppRemote(configuration: config, logLevel: .none)
+            remote.delegate = self
+            self.appRemote = remote
+        }
+        guard let remote = appRemote, !remote.isConnected else { return }
+        remote.connectionParameters.accessToken = token
+        statusText = "Reconnecting to Spotify…"
+        remote.connect()
+    }
+
     func disconnect() {
+        userDisconnected = true
         appRemote?.disconnect()
         isConnected = false
         statusText = "Disconnected"
@@ -120,6 +143,7 @@ extension SpotifyController: SPTAppRemoteDelegate, SPTAppRemotePlayerStateDelega
     nonisolated func appRemoteDidEstablishConnection(_ appRemote: SPTAppRemote) {
         Task { @MainActor in
             self.isConnected = true
+            self.retryCount = 0
             self.statusText = "Connected to Spotify"
             appRemote.playerAPI?.delegate = self
             appRemote.playerAPI?.subscribe(toPlayerState: nil)
@@ -137,7 +161,16 @@ extension SpotifyController: SPTAppRemoteDelegate, SPTAppRemotePlayerStateDelega
     nonisolated func appRemote(_ appRemote: SPTAppRemote, didDisconnectWithError error: Error?) {
         Task { @MainActor in
             self.isConnected = false
-            self.statusText = "Disconnected from Spotify"
+            self.statusText = "Disconnected — auto-reconnecting…"
+            guard !self.userDisconnected, self.retryCount < 3 else {
+                self.statusText = "Disconnected from Spotify"
+                return
+            }
+            self.retryCount += 1
+            let delay = Double(self.retryCount) * 2.0
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.reconnectIfPossible()
+            }
         }
     }
 

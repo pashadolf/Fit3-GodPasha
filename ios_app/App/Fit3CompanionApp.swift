@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct Fit3CompanionApp: App {
+    @Environment(\.scenePhase) private var scenePhase
+
     init() {
         // Create the Bluetooth manager immediately so iOS state restoration works
         // even when the app is relaunched in the background.
@@ -24,6 +26,11 @@ struct Fit3CompanionApp: App {
                 .environmentObject(Logbook.shared)
                 .onOpenURL { url in
                     SpotifyController.shared.handleOpenURL(url)
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active {
+                        SpotifyController.shared.reconnectIfPossible()
+                    }
                 }
         }
     }

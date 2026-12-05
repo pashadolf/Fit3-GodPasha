@@ -78,6 +78,7 @@ final class MusicController {
 
     func handleIncoming(_ message: [UInt8], send: @escaping ([UInt8]) -> Void) {
         start()
+        SpotifyController.shared.reconnectIfPossible()
 
         if let remote = MusicCodec.parseRemoteControl(message) {
             if remote.isPressed {
