@@ -58,19 +58,20 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
             do {
                 let (data, _) = try await URLSession.shared.data(from: url)
                 let decoded = try JSONDecoder().decode(OpenMeteoResponse.self, from: data)
+                let high = Int((decoded.daily.temperature_2m_max.first ?? decoded.current.temperature_2m).rounded())
+                let low = Int((decoded.daily.temperature_2m_min.first ?? decoded.current.temperature_2m).rounded())
                 let snap = WeatherCodec.Snapshot(
                     locationName: city,
                     temperatureCelsius: Int(decoded.current.temperature_2m.rounded()),
                     conditionCode: Self.mapWMOToSamsungIcon(decoded.current.weather_code, isDay: decoded.current.is_day == 1),
-                    highCelsius: Int((decoded.daily.temperature_2m_max.first ?? decoded.current.temperature_2m).rounded()),
-                    lowCelsius: Int((decoded.daily.temperature_2m_min.first ?? decoded.current.temperature_2m).rounded()),
+                    highCelsius: high,
+                    lowCelsius: low,
                     humidityPercent: Int(decoded.current.relative_humidity_2m.rounded()),
-                    isDay: decoded.current.is_day == 1,
-                    timestamp: Date()
+                    updatedAt: Date()
                 )
                 let packet = WeatherCodec.encodeWeatherInfo(snap)
                 send(packet)
-                self.lastWeatherSummary = "\(city): \(snap.temperatureCelsius)°C (H:\(snap.highCelsius)° L:\(snap.lowCelsius)°)"
+                self.lastWeatherSummary = "\(city): \(snap.temperatureCelsius)°C (H:\(high)° L:\(low)°)"
                 Logbook.shared.add("Weather pushed: \(self.lastWeatherSummary)")
             } catch {
                 self.lastWeatherSummary = "Weather error: \(error.localizedDescription)"
