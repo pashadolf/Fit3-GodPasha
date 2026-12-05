@@ -497,6 +497,10 @@ final class BandManager: NSObject, ObservableObject {
             MusicController.shared.handleIncoming(message) { [weak self] reply in
                 self?.send(service: SapService.media, reply)
             }
+        case SapService.health:
+            BandHealthStore.shared.handleIncoming(message) { [weak self] reply in
+                self?.send(service: SapService.health, reply)
+            }
         case SapService.findMyDevice:
             if let res = FindMyBandCodec.parseStartAlertResponse(message) {
                 log.add("Find My Band response: result=\(res.result) reason=\(res.reason)")
@@ -615,6 +619,13 @@ final class BandManager: NSObject, ObservableObject {
         let s = MusicController.shared.currentState()
         send(service: SapService.media, MusicCodec.metadataResponse(s))
         send(service: SapService.media, MusicCodec.playbackStateResponse(s))
+    }
+
+    func syncHealth() {
+        guard isReady else { return }
+        BandHealthStore.shared.startSync { [weak self] packet in
+            self?.send(service: SapService.health, packet)
+        }
     }
 
     private func requestNotificationCapability(attempt: Int) {

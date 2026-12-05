@@ -32,6 +32,19 @@
 	<string>Fit3 Companion writes heart rate, steps, sleep, SpO2, and workout data from your Galaxy Fit3 into Apple Health.</string>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Fit3 GodPasha controls Apple Music playback and displays the current track on your Galaxy Fit3.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>spotify</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>fit3godpasha</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>

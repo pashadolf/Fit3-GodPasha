@@ -8,6 +8,9 @@ options:
 packages:
   Fit3Kit:
     path: Fit3Kit
+  SpotifyiOS:
+    url: https://github.com/spotify/ios-sdk.git
+    from: 5.0.1
 
 settings:
   base:
@@ -24,6 +27,7 @@ targets:
       - path: App
     dependencies:
       - package: Fit3Kit
+      - package: SpotifyiOS
       - sdk: HealthKit.framework
       - sdk: MediaPlayer.framework
     entitlements:
@@ -42,6 +46,9 @@ targets:
         NSHealthShareUsageDescription: Fit3 Companion reads existing health measurements to prevent duplicate entries when syncing your Galaxy Fit3 data.
         NSHealthUpdateUsageDescription: Fit3 Companion writes heart rate, steps, sleep, SpO2, and workout data from your Galaxy Fit3 into Apple Health.
         NSAppleMusicUsageDescription: Fit3 GodPasha controls Apple Music playback and displays the current track on your Galaxy Fit3.
+        LSApplicationQueriesSchemes: [spotify]
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [fit3godpasha]
         UIBackgroundModes: [bluetooth-central, audio]
     settings:
       base:

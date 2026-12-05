@@ -157,5 +157,10 @@ let mediaState = MusicCodec.MediaState(playbackState: MusicCodec.playbackPlaying
 check(MusicCodec.metadataResponse(mediaState).first == 0xd1, "music metadata response header")
 check(MusicCodec.playbackStateResponse(mediaState).first == 0xd2, "music playback response header")
 
+// --- Health Sync (service 10) -----------------------------------------------------
+check(HealthCodec.capabilityResponse().first == 0xe0, "health capability response")
+check(HealthCodec.buildRequestData(seq: 1, lastSync: 0).first == 0x03, "health request data")
+check(HealthCodec.buildSyncAck(seq: 1, lastSync: 0).first == 0x42, "health sync ack")
+
 print("\(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -135,4 +135,212 @@ public enum HealthCodec {
         guard (25...250).contains(bpm) else { return nil }
         return HeartRateReading(bpm: bpm, timestamp: timestamp, sensorContact: sensorContact)
     }
+
+    // MARK: - SAP Service 10 (HealthService) Sync Protocol
+
+    public static func capabilityResponse(versionCode: UInt32 = 7_013_005) -> [UInt8] {
+        let head: [UInt8] = [0xe0, 0x0b, 0xa1, 0x04, 0x33, 0xc0, 0x02, 0xc1, 0x00, 0xc2, 0x02, 0xa2]
+        let tail: [UInt8] = [
+            0xb1, 0x01, 0xae, 0x01, 0x04, 0x03, 0x00, 0xac, 0x03, 0xad, 0x02, 0x01, 0xc3, 0x01, 0x01, 0x03,
+            0x01, 0x02, 0x05, 0x03, 0x04, 0x10, 0x27, 0xb3, 0x15, 0x03, 0x0d, 0x01, 0x70, 0x17, 0x02, 0x0a,
+            0x00, 0x03, 0x08, 0x00, 0x0c, 0xe9, 0x03, 0x0a, 0xfc, 0x03, 0x01, 0x01, 0x01, 0x00
+        ]
+        return head + SAMessage.le(versionCode) + tail
+    }
+
+    public static func gmCapabilityResponse(versionCode: UInt32 = 1) -> [UInt8] {
+        [ModenCommand.gmCapabilityResp, 0xd0, 0x02, 0xd2] + SAMessage.le(versionCode)
+    }
+
+    private static func seqTag(_ seq: UInt16) -> [UInt8] {
+        [0xe0, UInt8(seq & 0xff), UInt8((seq >> 8) & 0xff)]
+    }
+
+    private static func messageInfo(_ result: UInt8 = 0x01) -> [UInt8] {
+        [0x04, 0x02, 0x01, result]
+    }
+
+    private static func deviceInfoBlock(lastSync: UInt32) -> [UInt8] {
+        let body: [UInt8] = [0x01, 0x00, 0x02, 0x00, 0x00, 0x03, 0x04, 0x33, 0x04]
+            + SAMessage.le(lastSync)
+            + [0x05, 0, 0, 0, 0, 0x06, 0, 0, 0, 0, 0x07, 0x01]
+        return [0x05, UInt8(body.count)] + body
+    }
+
+    public static func buildRequestData(seq: UInt16, lastSync: UInt32 = 0) -> [UInt8] {
+        [ModenCommand.requestData] + seqTag(seq) + deviceInfoBlock(lastSync: lastSync)
+    }
+
+    public static func buildMobileSyncData(seq: UInt16, lastSync: UInt32 = 0) -> [UInt8] {
+        [ModenCommand.syncData, 0x02] + seqTag(seq) + deviceInfoBlock(lastSync: lastSync)
+    }
+
+    public static func buildRequestDataResponse(seq: UInt16, lastSync: UInt32 = 0) -> [UInt8] {
+        [0x43] + seqTag(seq) + messageInfo() + deviceInfoBlock(lastSync: lastSync)
+    }
+
+    public static func buildSyncAck(seq: UInt16, lastSync: UInt32 = 0, result: UInt8 = 0x01) -> [UInt8] {
+        [ModenCommand.syncDataAck, 0x03] + seqTag(seq) + messageInfo(result) + deviceInfoBlock(lastSync: lastSync)
+    }
+
+    public struct SyncResult: Equatable, Sendable {
+        public let op: UInt8
+        public var seq: UInt16?
+        public var result: UInt8?
+        public var steps: [StepSummary] = []
+        public var heartRates: [HeartRateReading] = []
+    }
+
+    public final class LargeDataReceiver {
+        private var chunks: [[UInt8]] = []
+
+        public init() {}
+
+        public func reset() { chunks.removeAll() }
+
+        public func feed(_ bytes: [UInt8]) -> (whole: [UInt8], ack: [UInt8])? {
+            guard bytes.count >= 6, bytes[0] == ModenCommand.chunkHeader else { return nil }
+            let position = bytes[1] & 0x03
+            let number = readU32(bytes, 2)
+            let body = Array(bytes[6...])
+            if position == 0 {
+                chunks = [body]
+                return nil
+            }
+            guard Int(number) == chunks.count else { return nil }
+            chunks.append(body)
+            guard position == 2 else { return nil }
+            let whole = chunks.flatMap { $0 }
+            let ack = chunkAck(chunkCount: UInt32(chunks.count))
+            chunks.removeAll()
+            return (whole, ack)
+        }
+    }
+
+    public static func parseSyncMessage(_ bytes: [UInt8]) -> SyncResult? {
+        guard !bytes.isEmpty else { return nil }
+        var out = SyncResult(op: bytes[0])
+        var i = ((bytes[0] & 0x3f) == 3) ? 1 : 2
+        while i < bytes.count {
+            let tag = bytes[i]
+            i += 1
+            if tag == 0xe0 {
+                guard i + 2 <= bytes.count else { break }
+                out.seq = UInt16(bytes[i]) | (UInt16(bytes[i + 1]) << 8)
+                i += 2
+            } else if tag == 0x04 {
+                guard i < bytes.count else { break }
+                let n = Int(bytes[i])
+                guard i + 1 + n <= bytes.count else { break }
+                if n >= 2 && bytes[i + 1] == 0x01 { out.result = bytes[i + 2] }
+                i += 1 + n
+            } else if tag == 0x05 {
+                guard i < bytes.count else { break }
+                let n = Int(bytes[i])
+                guard i + 1 + n <= bytes.count else { break }
+                i += 1 + n
+            } else if tag == 0x07 {
+                while i < bytes.count {
+                    let hasNext = bytes[i]
+                    i += 1
+                    guard let (rec, nextIdx) = parseStepRecord(bytes, from: i) else { return out }
+                    out.steps.append(rec)
+                    i = nextIdx
+                    if hasNext == 0 { break }
+                }
+            } else if tag == 0x0a {
+                while i + 5 <= bytes.count {
+                    let hasNext = bytes[i]
+                    let n = Int(readU32(bytes, i + 1))
+                    i += 5
+                    guard i + n <= bytes.count else { return out }
+                    if let hr = parseHeartRateRecord(Array(bytes[i..<(i + n)])) {
+                        out.heartRates.append(hr)
+                    }
+                    i += n
+                    if hasNext == 0 { break }
+                }
+            } else {
+                break
+            }
+        }
+        return out
+    }
+
+    private static func parseStepRecord(_ b: [UInt8], from start: Int) -> (StepSummary, Int)? {
+        var i = start
+        var count = 0
+        var distance = 0
+        var calories = 0
+        var ts = Date()
+        for _ in 0..<12 {
+            guard i < b.count else { return nil }
+            let tag = b[i]
+            i += 1
+            if tag == 23 {
+                guard i < b.count else { return nil }
+                i += 1
+                continue
+            }
+            guard i + 4 <= b.count else { return nil }
+            switch tag {
+            case 1, 2, 5:
+                if tag == 2 { ts = date(fromModenSeconds: readU32(b, i)) }
+            case 16:
+                count = Int(readU32(b, i))
+            case 17:
+                distance = Int(readF32(b, i).rounded())
+            case 19:
+                calories = Int(readF32(b, i).rounded())
+            case 3, 18, 20, 21, 22:
+                break
+            default:
+                return nil
+            }
+            i += 4
+        }
+        return (StepSummary(steps: count, distanceMeters: distance, calories: calories, timestamp: ts), i)
+    }
+
+    private static func parseHeartRateRecord(_ b: [UInt8]) -> HeartRateReading? {
+        var i = 0
+        var bpm: Int?
+        var ts = Date()
+        while i < b.count {
+            let tag = b[i]
+            i += 1
+            switch tag {
+            case 1, 2, 5, 3, 151, 153:
+                guard i + 4 <= b.count else { return nil }
+                if tag == 2 || tag == 1 { ts = date(fromModenSeconds: readU32(b, i)) }
+                i += 4
+            case 32, 33, 34, 35:
+                guard i < b.count else { return nil }
+                if tag == 32 { bpm = Int(b[i]) }
+                i += 1
+            case 36:
+                guard i + 4 <= b.count else { return nil }
+                let len = Int(readU32(b, i))
+                i += 4 + len
+            case 37:
+                guard i + 2 <= b.count else { return nil }
+                i += 2
+            default:
+                return nil
+            }
+        }
+        guard let v = bpm, (25...250).contains(v) else { return nil }
+        return HeartRateReading(bpm: v, timestamp: ts, sensorContact: true)
+    }
+
+    private static func readU32(_ b: [UInt8], _ offset: Int) -> UInt32 {
+        UInt32(b[offset])
+            | (UInt32(b[offset + 1]) << 8)
+            | (UInt32(b[offset + 2]) << 16)
+            | (UInt32(b[offset + 3]) << 24)
+    }
+
+    private static func readF32(_ b: [UInt8], _ offset: Int) -> Float {
+        Float(bitPattern: readU32(b, offset))
+    }
 }

@@ -2,7 +2,9 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var band: BandManager
+    @EnvironmentObject var bandHealth: BandHealthStore
     @EnvironmentObject var healthKit: HealthKitManager
+    @EnvironmentObject var spotify: SpotifyController
     @State private var showingScanner = false
     @State private var callsEnabled = CallMonitor.shared.enabled
     @State private var missedCalls = CallMonitor.shared.notifyMissed
@@ -13,6 +15,8 @@ struct ContentView: View {
             List {
                 statusSection
                 if band.hasSavedBand { actionsSection }
+                bandHealthSection
+                spotifySection
                 healthSection
                 alertsSection
                 Section("Help & debugging") {
@@ -70,6 +74,77 @@ struct ContentView: View {
                 .disabled(!band.isReady)
             Button("Reconnect") { band.reconnect() }
             Button("Forget band", role: .destructive) { band.forgetBand() }
+        }
+    }
+
+    private var bandHealthSection: some View {
+        Section {
+            HStack {
+                Label("Steps today", systemImage: "figure.walk")
+                Spacer()
+                Text("\(bandHealth.todaySteps)")
+                    .font(.headline.monospacedDigit())
+            }
+            HStack {
+                Label("Distance", systemImage: "map")
+                Spacer()
+                Text(String(format: "%.2f km", Double(bandHealth.todayDistanceMeters) / 1000.0))
+                    .monospacedDigit()
+            }
+            HStack {
+                Label("Calories", systemImage: "flame.fill")
+                    .foregroundStyle(.orange)
+                Spacer()
+                Text("\(bandHealth.todayCalories) kcal")
+                    .monospacedDigit()
+            }
+            HStack {
+                Label("Heart rate", systemImage: "heart.fill")
+                    .foregroundStyle(.red)
+                Spacer()
+                Text(bandHealth.latestHeartRate.map { "\($0) BPM" } ?? "—")
+                    .monospacedDigit()
+            }
+            Button(bandHealth.isSyncing ? "Syncing…" : "Sync health from band") {
+                band.syncHealth()
+            }
+            .disabled(!band.isReady || bandHealth.isSyncing)
+            Text(bandHealth.syncStatus)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("Band Health (In-App)")
+        } footer: {
+            Text("Syncs directly from your Galaxy Fit3 without needing a paid Apple HealthKit certificate.")
+        }
+    }
+
+    private var spotifySection: some View {
+        Section {
+            TextField("Spotify Dashboard Client ID (32 chars)", text: $spotify.clientID)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(.footnote.monospaced())
+            if spotify.isConnected {
+                if !spotify.trackTitle.isEmpty {
+                    Text("\(spotify.trackTitle) — \(spotify.trackArtist)")
+                        .font(.subheadline)
+                }
+                Button("Disconnect Spotify", role: .destructive) {
+                    spotify.disconnect()
+                }
+            } else {
+                Button("Connect Spotify") {
+                    spotify.connect()
+                }
+            }
+            Text(spotify.statusText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("Spotify Control")
+        } footer: {
+            Text("Create an app at developer.spotify.com/dashboard with Redirect URI fit3godpasha://spotify-callback and Bundle ID com.fit3companion.app, then paste its 32-char Client ID above.")
         }
     }
 

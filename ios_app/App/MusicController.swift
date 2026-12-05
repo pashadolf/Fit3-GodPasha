@@ -5,8 +5,9 @@ import MediaPlayer
 import AVFoundation
 import UIKit
 
-/// Bridges Samsung Galaxy Fit3 SAP Service 9 (`music_provider`) to iOS Apple Music (`MPMusicPlayerController.systemMusicPlayer`)
-/// and system output volume.
+/// Bridges Samsung Galaxy Fit3 SAP Service 9 (`music_provider`) to Spotify (when connected via SpotifyController)
+/// or iOS Apple Music (`MPMusicPlayerController.systemMusicPlayer`) and system output volume.
+@MainActor
 final class MusicController {
     static let shared = MusicController()
 
@@ -42,6 +43,9 @@ final class MusicController {
     }
 
     func currentState() -> MusicCodec.MediaState {
+        if let spotifyState = SpotifyController.shared.currentMediaState() {
+            return spotifyState
+        }
         let item = player.nowPlayingItem
         let state: UInt8
         switch player.playbackState {
@@ -135,6 +139,9 @@ final class MusicController {
 
     private func executeRemote(_ action: MusicCodec.RemoteAction) {
         Logbook.shared.add("Music remote: \(action)")
+        if SpotifyController.shared.executeRemote(action) {
+            return
+        }
         switch action {
         case .playPause:
             if player.playbackState == .playing {
