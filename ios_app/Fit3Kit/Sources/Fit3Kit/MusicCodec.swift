@@ -83,13 +83,13 @@ public enum MusicCodec {
 
     public static func requestId(_ message: [UInt8]) -> UInt8? {
         guard let h = SAMessage.parseHeader(message), h.type == SAMessage.typeRequest else { return nil }
-        return h.id
+        return UInt8(h.id)
     }
 
     public static func parseRemoteControl(_ message: [UInt8]) -> RemoteCommand? {
         guard let h = SAMessage.parseHeader(message),
               h.type == SAMessage.typeRequest,
-              h.id == reqRemoteControl else { return nil }
+              h.id == Int(reqRemoteControl) else { return nil }
         var action: RemoteAction?
         var keyState = keyPressed
         var i = 1
@@ -107,7 +107,7 @@ public enum MusicCodec {
     public static func parseVolumeControl(_ message: [UInt8]) -> VolumeCommand? {
         guard let h = SAMessage.parseHeader(message),
               h.type == SAMessage.typeRequest,
-              h.id == reqVolumeControl,
+              h.id == Int(reqVolumeControl),
               message.count >= 3,
               message[1] == 1,
               let action = VolumeAction(rawValue: message[2]) else { return nil }
@@ -135,7 +135,7 @@ public enum MusicCodec {
     }
 
     public static func requestAppId(_ message: [UInt8], id: UInt8) -> String? {
-        guard let h = SAMessage.parseHeader(message), h.type == SAMessage.typeRequest, h.id == id else { return nil }
+        guard let h = SAMessage.parseHeader(message), h.type == SAMessage.typeRequest, h.id == Int(id) else { return nil }
         let offset = (h.format == SAMessage.formatVariable) ? 2 : 1
         guard message.count >= offset + 2, message[offset] == 1 else { return nil }
         let size = Int(message[offset + 1])
@@ -146,7 +146,7 @@ public enum MusicCodec {
     // MARK: - Responses
 
     public static func mediaChangedResponse(wantedState: UInt8 = 1) -> [UInt8] {
-        fixedMediaResponse(rspMediaChanged, [SAMessage.byteParam(1, min(wantedState, 2))])
+        fixedMediaResponse(rspMediaChanged, [SAMessage.byteParam(1, Int(min(wantedState, 2)))])
     }
 
     public static func appCountChangedResponse(appId: String) -> [UInt8] {
@@ -193,7 +193,7 @@ public enum MusicCodec {
     public static func playbackStateResponse(_ state: MediaState) -> [UInt8] {
         let clampedState = min(max(state.playbackState, playbackStopped), playbackPlaying)
         return variableResponse(rspPlaybackState, [
-            SAMessage.byteParam(1, clampedState),
+            SAMessage.byteParam(1, Int(clampedState)),
             longParam(2, max(0, state.positionMs)),
             longParam(4, state.activeItemId),
             safeStringParam(3, state.appId)
@@ -203,13 +203,13 @@ public enum MusicCodec {
     // MARK: - Helpers
 
     private static func fixedMediaResponse(_ id: UInt8, _ params: [[UInt8]]) -> [UInt8] {
-        var out: [UInt8] = [SAMessage.header(format: SAMessage.formatFixed, type: SAMessage.typeResponse, id: id), UInt8(params.count)]
+        var out: [UInt8] = [SAMessage.header(format: SAMessage.formatFixed, type: SAMessage.typeResponse, id: Int(id)), UInt8(params.count)]
         for p in params { out.append(contentsOf: p) }
         return out
     }
 
     private static func variableResponse(_ id: UInt8, _ params: [[UInt8]]) -> [UInt8] {
-        var out: [UInt8] = [SAMessage.header(format: SAMessage.formatVariable, type: SAMessage.typeResponse, id: id), UInt8(params.count)]
+        var out: [UInt8] = [SAMessage.header(format: SAMessage.formatVariable, type: SAMessage.typeResponse, id: Int(id)), UInt8(params.count)]
         for p in params { out.append(contentsOf: p) }
         return out
     }
