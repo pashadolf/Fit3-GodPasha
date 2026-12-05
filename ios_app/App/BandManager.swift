@@ -608,9 +608,20 @@ final class BandManager: NSObject, ObservableObject {
         Task { @MainActor in
             MusicController.shared.start()
         }
+        startHourlyWeatherTimer()
         let gen = generation
         after(0.3, gen) { $0.requestBattery() }
+        after(1.2, gen) { $0.syncWeather() }
         flushOutbox()
+    }
+
+    private var weatherTimer: Timer?
+
+    private func startHourlyWeatherTimer() {
+        weatherTimer?.invalidate()
+        weatherTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            self?.syncWeather()
+        }
     }
 
     func findMyBand() {

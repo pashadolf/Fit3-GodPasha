@@ -154,21 +154,23 @@ extension SpotifyController: SPTAppRemoteDelegate, SPTAppRemotePlayerStateDelega
     nonisolated func appRemote(_ appRemote: SPTAppRemote, didFailConnectionAttemptWithError error: Error?) {
         Task { @MainActor in
             self.isConnected = false
-            self.statusText = error?.localizedDescription ?? "Spotify connection failed"
+            // Clear stale token so tapping Connect Spotify re-authorizes cleanly via the Spotify app.
+            self.accessToken = nil
+            let msg = error?.localizedDescription ?? "Connection attempt failed"
+            self.statusText = "\(msg) — open Spotify & tap Connect"
         }
     }
 
     nonisolated func appRemote(_ appRemote: SPTAppRemote, didDisconnectWithError error: Error?) {
         Task { @MainActor in
             self.isConnected = false
-            self.statusText = "Disconnected — auto-reconnecting…"
-            guard !self.userDisconnected, self.retryCount < 3 else {
+            guard !self.userDisconnected, self.retryCount < 1 else {
                 self.statusText = "Disconnected from Spotify"
                 return
             }
             self.retryCount += 1
-            let delay = Double(self.retryCount) * 2.0
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self.statusText = "Reconnecting to Spotify…"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
                 self?.reconnectIfPossible()
             }
         }
