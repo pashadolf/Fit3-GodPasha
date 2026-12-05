@@ -494,12 +494,16 @@ final class BandManager: NSObject, ObservableObject {
         case SapService.call:
             if let action = CallCodec.parseBandAction(message) { handleCallAction(action) }
         case SapService.media:
-            MusicController.shared.handleIncoming(message) { [weak self] reply in
-                self?.send(service: SapService.media, reply)
+            Task { @MainActor [weak self] in
+                MusicController.shared.handleIncoming(message) { reply in
+                    self?.send(service: SapService.media, reply)
+                }
             }
         case SapService.health:
-            BandHealthStore.shared.handleIncoming(message) { [weak self] reply in
-                self?.send(service: SapService.health, reply)
+            Task { @MainActor [weak self] in
+                BandHealthStore.shared.handleIncoming(message) { reply in
+                    self?.send(service: SapService.health, reply)
+                }
             }
         case SapService.findMyDevice:
             if let res = FindMyBandCodec.parseStartAlertResponse(message) {
@@ -596,7 +600,9 @@ final class BandManager: NSObject, ObservableObject {
         phase = .ready
         send(service: SapService.settings, SettingsCodec.languagePacket(localeId: currentLocaleId()))
         send(service: SapService.call, CallCodec.enableNotification(true)) // as the official plugin does on connect
-        MusicController.shared.start()
+        Task { @MainActor in
+            MusicController.shared.start()
+        }
         let gen = generation
         after(0.3, gen) { $0.requestBattery() }
         flushOutbox()
@@ -616,15 +622,21 @@ final class BandManager: NSObject, ObservableObject {
 
     func pushMusicUpdate() {
         guard isReady else { return }
-        let s = MusicController.shared.currentState()
-        send(service: SapService.media, MusicCodec.metadataResponse(s))
-        send(service: SapService.media, MusicCodec.playbackStateResponse(s))
+        Task { @MainActor [weak self] in
+            guard let self, self.isReady else { return }
+            let s = MusicController.shared.currentState()
+            self.send(service: SapService.media, MusicCodec.metadataResponse(s))
+            self.send(service: SapService.media, MusicCodec.playbackStateResponse(s))
+        }
     }
 
     func syncHealth() {
         guard isReady else { return }
-        BandHealthStore.shared.startSync { [weak self] packet in
-            self?.send(service: SapService.health, packet)
+        Task { @MainActor [weak self] in
+            guard let self, self.isReady else { return }
+            BandHealthStore.shared.startSync { packet in
+                self.send(service: SapService.health, packet)
+            }
         }
     }
 
