@@ -500,7 +500,7 @@ final class BandManager: NSObject, ObservableObject {
         case SapService.findMyDevice:
             if let res = FindMyBandCodec.parseStartAlertResponse(message) {
                 log.add("Find My Band response: result=\(res.result) reason=\(res.reason)")
-            } else if FindMyBandCodec.isStopAlert(message) {
+            } else if message.first == 0x04 {
                 log.add("Find My Band stopped by band")
             }
         case SapService.watchface:
