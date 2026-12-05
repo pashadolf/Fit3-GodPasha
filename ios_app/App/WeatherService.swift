@@ -82,14 +82,16 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
 
     private static func mapWMOToSamsungIcon(_ code: Int, isDay: Bool) -> Int {
         switch code {
-        case 0: return isDay ? 1 : 33 // Clear
-        case 1, 2: return isDay ? 3 : 35 // Partly cloudy
-        case 3: return 7 // Cloudy
-        case 45, 48: return 11 // Fog
-        case 51...67, 80...82: return 12 // Rain
-        case 71...77, 85, 86: return 22 // Snow
-        case 95...99: return 15 // Thunderstorm
-        default: return 1
+        case 0: return 0
+        case 1, 2: return 1
+        case 3: return 2
+        case 45, 48: return 3
+        case 51, 53, 55, 56, 57, 61, 63, 80, 81: return 5
+        case 65, 82: return 21
+        case 66, 67: return 16
+        case 71, 73, 75, 77, 85, 86: return 13
+        case 95, 96, 99: return 8
+        default: return 2
         }
     }
 }

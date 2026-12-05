@@ -57,33 +57,56 @@ public enum WeatherCodec {
     }
 
     /// Encodes Phone -> Band `WEATHER_INFO` (`0xC1` + 2-byte BE param count, `<= 980` bytes).
-    /// Note: 16-bit temperatures use LE `int16`; 32-bit timestamps use BE `uint32`.
+    /// Matches Samsung `SAWeatherMessageData.buildMSGData(WEATHER_INFO)` / `Fit3WeatherCodec.kt` field order.
+    /// Note: 16-bit temperatures/values use LE `int16`; 32-bit timestamps use BE `uint32`.
     public static func encodeWeatherInfo(_ snapshot: Snapshot) -> [UInt8] {
         var params: [(id: UInt8, value: [UInt8])] = []
+        let nowSec = UInt32(max(0, Int64(snapshot.updatedAt.timeIntervalSince1970)))
+        let temp = Int16(clamping: snapshot.temperatureCelsius)
+        let high = Int16(clamping: snapshot.highCelsius ?? snapshot.temperatureCelsius)
+        let low = Int16(clamping: snapshot.lowCelsius ?? snapshot.temperatureCelsius)
+        let feels = Int16(clamping: snapshot.feelsLikeCelsius ?? snapshot.temperatureCelsius)
+        let humidity = Int16(clamping: min(100, max(0, snapshot.humidityPercent ?? 50)))
+
+        func textParam(_ id: UInt8, _ s: String) {
+            let b = Array(s.utf8.prefix(80))
+            params.append((id, [UInt8(b.count)] + b))
+        }
+
+        params.append((8, [0]))                                              // CP_TYPE (TWC)
         params.append((6, [snapshot.useFahrenheit ? 1 : 0]))                 // TEMP_SCALE
+        params.append((9, [0]))                                              // SHOW_USE_LOCATION_POPUP
         params.append((10, [1]))                                             // LOCATION_ON
-        params.append((11, [1]))                                             // total locations
-        params.append((12, [0]))                                             // location index
+        params.append((7, [1]))                                              // AUTO_REFRESH_DURATION
+        params.append((11, [1]))                                             // total cities
+        params.append((12, [0]))                                             // city index
         params.append((18, [1]))                                             // isCurrentLocation
 
-        let cityBytes = Array(snapshot.locationName.utf8.prefix(64))
-        params.append((13, [UInt8(cityBytes.count)] + cityBytes))            // CITY_NAME
+        textParam(13, snapshot.locationName)                                 // CITY_NAME
+        textParam(14, "")                                                    // CITY_STATE
+        textParam(15, "")                                                    // CITY_COUNTRY
         params.append((16, [UInt8(clamping: snapshot.conditionCode)]))       // ICON_NUM_CONVERTED
-        params.append((19, beUInt32(UInt32(max(0, Int64(snapshot.updatedAt.timeIntervalSince1970))))))
-        params.append((20, leInt16(Int16(clamping: snapshot.temperatureCelsius))))
-
-        if let high = snapshot.highCelsius {
-            params.append((21, leInt16(Int16(clamping: high))))
+        params.append((19, beUInt32(nowSec)))                                // UPDATE_DATE
+        params.append((20, leInt16(temp)))                                   // TEMP
+        params.append((21, leInt16(high)))                                   // HIGH_TEMP
+        params.append((22, leInt16(low)))                                    // LOW_TEMP
+        params.append((23, leInt16(feels)))                                  // FEEL_LIKE_TEMP
+        params.append((24, leInt16(high)))                                   // YESTERDAY_HIGH
+        params.append((25, leInt16(low)))                                    // YESTERDAY_LOW
+        params.append((26, beUInt32(nowSec)))                                // SUNRISE_TIME
+        params.append((27, beUInt32(nowSec + 43200)))                        // SUNSET_TIME
+        textParam(28, TimeZone.current.identifier)                           // TIME_ZONE
+        params.append((17, [1]))                                             // IS_DAY
+        params.append((29, [0]))                                             // HOURLY count = 0
+        params.append((36, [0]))                                             // DAILY count = 0
+        for id in UInt8(44)...UInt8(49) {
+            params.append((id, leInt16(0)))                                  // AQI / PM fields
         }
-        if let low = snapshot.lowCelsius {
-            params.append((22, leInt16(Int16(clamping: low))))
-        }
-        if let feels = snapshot.feelsLikeCelsius {
-            params.append((23, leInt16(Int16(clamping: feels))))
-        }
-        if let humidity = snapshot.humidityPercent {
-            params.append((54, leInt16(Int16(clamping: humidity))))
-        }
+        params.append((50, leInt16(1)))                                      // UV_VALUE
+        textParam(51, "Low")                                                 // UV_INDEX
+        params.append((52, leInt16(5)))                                      // WIND_VALUE
+        textParam(53, "")                                                    // WIND_INDEX
+        params.append((54, leInt16(humidity)))                               // HUM_VALUE
 
         let count = UInt16(params.count)
         var out: [UInt8] = [
