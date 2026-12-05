@@ -505,6 +505,11 @@ final class BandManager: NSObject, ObservableObject {
                     self?.send(service: SapService.health, reply)
                 }
             }
+        case SapService.weather:
+            if let req = WeatherCodec.parseRequest(message) {
+                log.add("Weather request from band: \(req)")
+                syncWeather()
+            }
         case SapService.findMyDevice:
             if let res = FindMyBandCodec.parseStartAlertResponse(message) {
                 log.add("Find My Band response: result=\(res.result) reason=\(res.reason)")
@@ -636,6 +641,16 @@ final class BandManager: NSObject, ObservableObject {
             guard let self, self.isReady else { return }
             BandHealthStore.shared.startSync { packet in
                 self.send(service: SapService.health, packet)
+            }
+        }
+    }
+
+    func syncWeather() {
+        guard isReady else { return }
+        Task { @MainActor [weak self] in
+            guard let self, self.isReady else { return }
+            WeatherService.shared.fetchAndPush { packet in
+                self.send(service: SapService.weather, packet)
             }
         }
     }

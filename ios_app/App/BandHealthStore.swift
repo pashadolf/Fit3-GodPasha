@@ -12,6 +12,9 @@ final class BandHealthStore: ObservableObject {
     @Published private(set) var todayDistanceMeters: Int = 0
     @Published private(set) var todayCalories: Int = 0
     @Published private(set) var latestHeartRate: Int? = nil
+    @Published private(set) var latestSpO2: Int? = nil
+    @Published private(set) var latestStress: Int? = nil
+    @Published private(set) var lastSleepMinutes: Int? = nil
     @Published private(set) var heartRateTimestamp: Date? = nil
     @Published private(set) var lastSyncDate: Date? = nil
     @Published private(set) var isSyncing: Bool = false
@@ -19,6 +22,8 @@ final class BandHealthStore: ObservableObject {
 
     private let receiver = HealthCodec.LargeDataReceiver()
     private var syncSeq: UInt16 = 1
+    private var capabilityDone = false
+    private var pendingSync = false
     private var lastSyncModen: UInt32 {
         get { UInt32(UserDefaults.standard.integer(forKey: "health.lastSyncModen")) }
         set { UserDefaults.standard.set(Int(newValue), forKey: "health.lastSyncModen") }
@@ -30,10 +35,23 @@ final class BandHealthStore: ObservableObject {
         todayCalories = UserDefaults.standard.integer(forKey: "health.todayCalories")
         let hr = UserDefaults.standard.integer(forKey: "health.latestHR")
         if hr > 0 { latestHeartRate = hr }
+        let spo2 = UserDefaults.standard.integer(forKey: "health.latestSpO2")
+        if spo2 > 0 { latestSpO2 = spo2 }
+        let stress = UserDefaults.standard.integer(forKey: "health.latestStress")
+        if UserDefaults.standard.object(forKey: "health.latestStress") != nil { latestStress = stress }
+        let sleepMin = UserDefaults.standard.integer(forKey: "health.lastSleepMinutes")
+        if sleepMin > 0 { lastSleepMinutes = sleepMin }
         if let ts = UserDefaults.standard.object(forKey: "health.lastSyncDate") as? Date {
             lastSyncDate = ts
             syncStatus = "Synced"
         }
+    }
+
+    func resetSession() {
+        capabilityDone = false
+        pendingSync = false
+        isSyncing = false
+        receiver.reset()
     }
 
     func updateLiveHeartRate(_ reading: HealthCodec.HeartRateReading) {
@@ -42,11 +60,19 @@ final class BandHealthStore: ObservableObject {
         UserDefaults.standard.set(reading.bpm, forKey: "health.latestHR")
     }
 
-    func startSync(send: ([UInt8]) -> Void) {
+    func startSync(send: @escaping ([UInt8]) -> Void) {
         isSyncing = true
-        syncStatus = "Syncing with band…"
+        syncStatus = capabilityDone ? "Syncing with band…" : "Waiting for band health handshake…"
+        if !capabilityDone {
+            pendingSync = true
+        }
         syncSeq &+= 1
         send(HealthCodec.buildRequestData(seq: syncSeq, lastSync: lastSyncModen))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+            guard let self, self.isSyncing else { return }
+            self.isSyncing = false
+            self.syncStatus = "No new data from band (try again)"
+        }
     }
 
     func handleIncoming(_ message: [UInt8], send: @escaping ([UInt8]) -> Void) {
@@ -64,10 +90,18 @@ final class BandHealthStore: ObservableObject {
         case HealthCodec.ModenCommand.watchCapabilityReq:
             Logbook.shared.add("Health: watch capability request -> replying")
             send(HealthCodec.capabilityResponse())
+            capabilityDone = true
+            if pendingSync {
+                pendingSync = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    self.startSync(send: send)
+                }
+            }
 
         case HealthCodec.ModenCommand.gmCapabilityReq:
             Logbook.shared.add("Health: GM capability request -> replying")
             send(HealthCodec.gmCapabilityResponse())
+            capabilityDone = true
 
         case HealthCodec.ModenCommand.requestData:
             let seq = extractSeq(message) ?? 1
@@ -114,13 +148,28 @@ final class BandHealthStore: ObservableObject {
         if let latestHR = parsed.heartRates.max(by: { $0.timestamp < $1.timestamp }) {
             updateLiveHeartRate(latestHR)
         }
+        if let spo2 = parsed.spo2s.max(by: { $0.timestamp < $1.timestamp }) {
+            latestSpO2 = spo2.percent
+            UserDefaults.standard.set(spo2.percent, forKey: "health.latestSpO2")
+        }
+        if let stress = parsed.stresses.max(by: { $0.timestamp < $1.timestamp }) {
+            latestStress = stress.level
+            UserDefaults.standard.set(stress.level, forKey: "health.latestStress")
+        }
+        if let sleep = parsed.sleeps.max(by: { $0.end < $1.end }) {
+            let mins = max(0, Int(sleep.end.timeIntervalSince(sleep.start) / 60))
+            if mins > 0 {
+                lastSleepMinutes = mins
+                UserDefaults.standard.set(mins, forKey: "health.lastSleepMinutes")
+            }
+        }
 
         let now = Date()
         lastSyncDate = now
         lastSyncModen = HealthCodec.modenSeconds(from: now)
         UserDefaults.standard.set(now, forKey: "health.lastSyncDate")
-        syncStatus = "Synced \(parsed.steps.count) step / \(parsed.heartRates.count) HR records"
-        Logbook.shared.add("Health sync: \(parsed.steps.count) steps, \(parsed.heartRates.count) HR")
+        syncStatus = "Synced \(parsed.steps.count) steps, \(parsed.heartRates.count) HR, \(parsed.spo2s.count) SpO2, \(parsed.stresses.count) stress"
+        Logbook.shared.add("Health sync: \(syncStatus)")
     }
 
     private func extractSeq(_ message: [UInt8]) -> UInt16? {

@@ -20,6 +20,7 @@ struct Fit3CompanionApp: App {
                 .environmentObject(BandHealthStore.shared)
                 .environmentObject(HealthKitManager.shared)
                 .environmentObject(SpotifyController.shared)
+                .environmentObject(WeatherService.shared)
                 .environmentObject(Logbook.shared)
                 .onOpenURL { url in
                     SpotifyController.shared.handleOpenURL(url)

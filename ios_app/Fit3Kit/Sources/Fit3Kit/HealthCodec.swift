@@ -87,6 +87,20 @@ public enum HealthCodec {
         }
     }
 
+    public struct StressReading: Equatable, Sendable {
+        public let level: Int
+        public let min: Int?
+        public let max: Int?
+        public let timestamp: Date
+
+        public init(level: Int, min: Int? = nil, max: Int? = nil, timestamp: Date = Date()) {
+            self.level = level
+            self.min = min
+            self.max = max
+            self.timestamp = timestamp
+        }
+    }
+
     public struct WorkoutRecord: Equatable, Sendable {
         public let activityType: Int
         public let start: Date
@@ -189,6 +203,9 @@ public enum HealthCodec {
         public var result: UInt8?
         public var steps: [StepSummary] = []
         public var heartRates: [HeartRateReading] = []
+        public var sleeps: [SleepSession] = []
+        public var stresses: [StressReading] = []
+        public var spo2s: [SpO2Reading] = []
     }
 
     public final class LargeDataReceiver {
@@ -257,6 +274,19 @@ public enum HealthCodec {
                     if let hr = parseHeartRateRecord(Array(bytes[i..<(i + n)])) {
                         out.heartRates.append(hr)
                     }
+                    i += n
+                    if hasNext == 0 { break }
+                }
+            } else if tag == 16 || tag == 19 || tag == 112 {
+                while i + 5 <= bytes.count {
+                    let hasNext = bytes[i]
+                    let n = Int(readU32(bytes, i + 1))
+                    i += 5
+                    guard i + n <= bytes.count else { return out }
+                    let block = Array(bytes[i..<(i + n)])
+                    if tag == 16, let sleep = parseSleepRecord(block) { out.sleeps.append(sleep) }
+                    else if tag == 19, let stress = parseStressRecord(block) { out.stresses.append(stress) }
+                    else if tag == 112, let spo2 = parseSpO2Record(block) { out.spo2s.append(spo2) }
                     i += n
                     if hasNext == 0 { break }
                 }
@@ -331,6 +361,96 @@ public enum HealthCodec {
         }
         guard let v = bpm, (25...250).contains(v) else { return nil }
         return HeartRateReading(bpm: v, timestamp: ts, sensorContact: true)
+    }
+
+    private static func parseSleepRecord(_ b: [UInt8]) -> SleepSession? {
+        var i = 0
+        var startTs: Date?
+        var endTs: Date?
+        while i < b.count {
+            let tag = b[i]; i += 1
+            switch tag {
+            case 1, 2, 5, 3, 151, 153:
+                guard i + 4 <= b.count else { return nil }
+                if tag == 1 { startTs = date(fromModenSeconds: readU32(b, i)) }
+                else if tag == 2 { endTs = date(fromModenSeconds: readU32(b, i)) }
+                i += 4
+            case 83:
+                guard i < b.count else { return nil }
+                i += 1
+            case 117:
+                guard i + 16 <= b.count else { return nil }
+                i += 16
+            default:
+                return nil
+            }
+        }
+        guard let s = startTs, let e = endTs, e >= s else { return nil }
+        return SleepSession(start: s, end: e)
+    }
+
+    private static func parseStressRecord(_ b: [UInt8]) -> StressReading? {
+        var i = 0
+        var val: Int?
+        var minV: Int?
+        var maxV: Int?
+        var ts = Date()
+        while i < b.count {
+            let tag = b[i]; i += 1
+            switch tag {
+            case 1, 2, 5, 3, 97, 151, 153:
+                guard i + 4 <= b.count else { return nil }
+                if tag == 1 || tag == 2 { ts = date(fromModenSeconds: readU32(b, i)) }
+                i += 4
+            case 96, 102, 103:
+                guard i < b.count else { return nil }
+                if tag == 96 { val = Int(b[i]) }
+                else if tag == 102 { minV = Int(b[i]) }
+                else if tag == 103 { maxV = Int(b[i]) }
+                i += 1
+            case 98:
+                guard i + 4 <= b.count else { return nil }
+                let len = Int(readU32(b, i))
+                i += 4 + len
+            default:
+                return nil
+            }
+        }
+        guard let v = val, (0...100).contains(v) else { return nil }
+        return StressReading(level: v, min: minV, max: maxV, timestamp: ts)
+    }
+
+    private static func parseSpO2Record(_ b: [UInt8]) -> SpO2Reading? {
+        var i = 0
+        var spo2: Int?
+        var ts = Date()
+        while i < b.count {
+            let tag = b[i]; i += 1
+            switch tag {
+            case 1, 2, 5, 3, 151, 153, 174:
+                guard i + 4 <= b.count else { return nil }
+                if tag == 1 || tag == 2 { ts = date(fromModenSeconds: readU32(b, i)) }
+                i += 4
+            case 169, 170, 171, 172:
+                guard i < b.count else { return nil }
+                if tag == 169 { spo2 = Int(b[i]) }
+                i += 1
+            case 173:
+                guard i + 2 <= b.count else { return nil }
+                i += 2
+            case 117:
+                guard i + 16 <= b.count else { return nil }
+                i += 16
+            case 175:
+                guard i + 4 <= b.count else { return nil }
+                let len = Int(readU32(b, i))
+                i += 4 + len
+            default:
+                return nil
+            }
+        }
+        guard let v = spo2, (50...100).contains(v) else { return nil }
+        return SpO2Reading(percent: v, timestamp: ts)
     }
 
     private static func readU32(_ b: [UInt8], _ offset: Int) -> UInt32 {

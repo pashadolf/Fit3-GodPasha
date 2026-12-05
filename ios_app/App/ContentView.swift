@@ -5,7 +5,9 @@ struct ContentView: View {
     @EnvironmentObject var bandHealth: BandHealthStore
     @EnvironmentObject var healthKit: HealthKitManager
     @EnvironmentObject var spotify: SpotifyController
+    @EnvironmentObject var weather: WeatherService
     @State private var showingScanner = false
+    @FocusState private var spotifyFieldFocused: Bool
     @State private var callsEnabled = CallMonitor.shared.enabled
     @State private var missedCalls = CallMonitor.shared.notifyMissed
     @State private var keepAlive = KeepAlive.shared.enabled
@@ -16,6 +18,7 @@ struct ContentView: View {
                 statusSection
                 if band.hasSavedBand { actionsSection }
                 bandHealthSection
+                weatherSection
                 spotifySection
                 healthSection
                 alertsSection
@@ -25,6 +28,13 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Fit3 GodPasha")
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { spotifyFieldFocused = false }
+                }
+            }
             .sheet(isPresented: $showingScanner) { ScannerView() }
         }
     }
@@ -105,6 +115,29 @@ struct ContentView: View {
                 Text(bandHealth.latestHeartRate.map { "\($0) BPM" } ?? "—")
                     .monospacedDigit()
             }
+            HStack {
+                Label("Blood oxygen (SpO2)", systemImage: "lungs.fill")
+                    .foregroundStyle(.blue)
+                Spacer()
+                Text(bandHealth.latestSpO2.map { "\($0)%" } ?? "—")
+                    .monospacedDigit()
+            }
+            HStack {
+                Label("Stress", systemImage: "brain.head.profile")
+                    .foregroundStyle(.purple)
+                Spacer()
+                Text(bandHealth.latestStress.map { "\($0) / 100" } ?? "—")
+                    .monospacedDigit()
+            }
+            if let sleepMins = bandHealth.lastSleepMinutes {
+                HStack {
+                    Label("Sleep", systemImage: "bed.double.fill")
+                        .foregroundStyle(.indigo)
+                    Spacer()
+                    Text("\(sleepMins / 60)h \(sleepMins % 60)m")
+                        .monospacedDigit()
+                }
+            }
             Button(bandHealth.isSyncing ? "Syncing…" : "Sync health from band") {
                 band.syncHealth()
             }
@@ -119,9 +152,31 @@ struct ContentView: View {
         }
     }
 
+    private var weatherSection: some View {
+        Section {
+            HStack {
+                Label("Forecast", systemImage: "cloud.sun.fill")
+                    .foregroundStyle(.cyan)
+                Spacer()
+                Text(weather.lastWeatherSummary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Button(weather.isFetching ? "Updating weather…" : "Sync weather to band") {
+                band.syncWeather()
+            }
+            .disabled(!band.isReady || weather.isFetching)
+        } header: {
+            Text("Weather")
+        }
+    }
+
     private var spotifySection: some View {
         Section {
             TextField("Spotify Dashboard Client ID (32 chars)", text: $spotify.clientID)
+                .focused($spotifyFieldFocused)
+                .submitLabel(.done)
+                .onSubmit { spotifyFieldFocused = false }
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .font(.footnote.monospaced())
