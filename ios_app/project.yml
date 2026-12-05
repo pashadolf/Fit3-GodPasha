@@ -25,6 +25,7 @@ targets:
     dependencies:
       - package: Fit3Kit
       - sdk: HealthKit.framework
+      - sdk: MediaPlayer.framework
     entitlements:
       path: App/Fit3Companion.entitlements
     info:
@@ -40,6 +41,7 @@ targets:
         NSBluetoothPeripheralUsageDescription: Fit3 Companion discovers and communicates with your Samsung Galaxy Fit3 band.
         NSHealthShareUsageDescription: Fit3 Companion reads existing health measurements to prevent duplicate entries when syncing your Galaxy Fit3 data.
         NSHealthUpdateUsageDescription: Fit3 Companion writes heart rate, steps, sleep, SpO2, and workout data from your Galaxy Fit3 into Apple Health.
+        NSAppleMusicUsageDescription: Fit3 GodPasha controls Apple Music playback and displays the current track on your Galaxy Fit3.
         UIBackgroundModes: [bluetooth-central, audio]
     settings:
       base:

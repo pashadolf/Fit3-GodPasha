@@ -148,5 +148,14 @@ check(FindMyBandCodec.parseStartAlertResponse([0x43, 0x00, 0x00, 0x03, 0x01])! =
 check(BandSettingsCodec.setBrightness(7) == [0x05, 0x07, 0x07], "settings brightness")
 check(BandSettingsCodec.setRaiseToWake(true) == [0x06, 0x0a, 0x01], "settings raise to wake")
 
+// --- Music (service 9) ------------------------------------------------------------
+let remoteCmd = MusicCodec.parseRemoteControl([0x04, 0x01, 0x02, 0x02, 0x02])
+check(remoteCmd?.action == .playPause && remoteCmd?.isPressed == true, "music remote play/pause")
+let volCmd = MusicCodec.parseVolumeControl([0x07, 0x01, 0x02])
+check(volCmd?.action == .up, "music volume up")
+let mediaState = MusicCodec.MediaState(playbackState: MusicCodec.playbackPlaying, positionMs: 5000, durationMs: 180000, title: "Track", artist: "Artist")
+check(MusicCodec.metadataResponse(mediaState).first == 0xd1, "music metadata response header")
+check(MusicCodec.playbackStateResponse(mediaState).first == 0xd2, "music playback response header")
+
 print("\(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

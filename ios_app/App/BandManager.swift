@@ -493,6 +493,16 @@ final class BandManager: NSObject, ObservableObject {
             }
         case SapService.call:
             if let action = CallCodec.parseBandAction(message) { handleCallAction(action) }
+        case SapService.media:
+            MusicController.shared.handleIncoming(message) { [weak self] reply in
+                self?.send(service: SapService.media, reply)
+            }
+        case SapService.findMyDevice:
+            if let res = FindMyBandCodec.parseStartAlertResponse(message) {
+                log.add("Find My Band response: result=\(res.result) reason=\(res.reason)")
+            } else if FindMyBandCodec.isStopAlert(message) {
+                log.add("Find My Band stopped by band")
+            }
         case SapService.watchface:
             if let info = WatchFaceCodec.parseAllFacesInfo(message) {
                 faces = info.faces; facesLoading = false
@@ -582,9 +592,29 @@ final class BandManager: NSObject, ObservableObject {
         phase = .ready
         send(service: SapService.settings, SettingsCodec.languagePacket(localeId: currentLocaleId()))
         send(service: SapService.call, CallCodec.enableNotification(true)) // as the official plugin does on connect
+        MusicController.shared.start()
         let gen = generation
         after(0.3, gen) { $0.requestBattery() }
         flushOutbox()
+    }
+
+    func findMyBand() {
+        guard isReady else { return }
+        send(service: SapService.findMyDevice, FindMyBandCodec.startAlertRequest())
+        lastResult = "Ringing band…"
+    }
+
+    func stopFindMyBand() {
+        guard isReady else { return }
+        send(service: SapService.findMyDevice, FindMyBandCodec.stopAlertRequest())
+        lastResult = "Stopped band ring"
+    }
+
+    func pushMusicUpdate() {
+        guard isReady else { return }
+        let s = MusicController.shared.currentState()
+        send(service: SapService.media, MusicCodec.metadataResponse(s))
+        send(service: SapService.media, MusicCodec.playbackStateResponse(s))
     }
 
     private func requestNotificationCapability(attempt: Int) {

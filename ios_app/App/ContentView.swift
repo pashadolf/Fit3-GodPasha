@@ -66,6 +66,8 @@ struct ContentView: View {
                 .disabled(!band.isReady)
             Button("Refresh battery") { band.requestBattery() }
                 .disabled(!band.isReady)
+            Button("Find my band") { band.findMyBand() }
+                .disabled(!band.isReady)
             Button("Reconnect") { band.reconnect() }
             Button("Forget band", role: .destructive) { band.forgetBand() }
         }
@@ -90,7 +92,9 @@ struct ContentView: View {
                 }
             }
             if let error = healthKit.authorizationError {
-                Text(error)
+                Text(error.contains("com.apple.developer.healthkit")
+                     ? "Apple Health sync requires a paid Apple Developer account (free SideStore/Sideloadly signing strips HealthKit)."
+                     : error)
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
