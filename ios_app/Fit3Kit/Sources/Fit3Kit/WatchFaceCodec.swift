@@ -32,6 +32,12 @@ public enum WatchFaceCodec {
         return [0x03, 0x04, UInt8(id), 0x1d, UInt8(sampler)]
     }
 
+    /// Delete a saved `(id, sampler)` color slot on the band (`0x05 0x04 <id> 0x1D <sampler>`).
+    public static func deleteFaceRequest(id: Int, sampler: Int) -> [UInt8]? {
+        guard (1...255).contains(id), (0...9).contains(sampler) else { return nil }
+        return [0x05, 0x04, UInt8(id), 0x1d, UInt8(sampler)]
+    }
+
     static func parseEntries(_ m: [UInt8], start: Int, count: Int) -> [Face]? {
         guard count <= 100 else { return nil }
         var off = start
@@ -112,5 +118,20 @@ public enum WatchFaceCodec {
         }
         guard let id, let sampler else { return nil }
         return (id, sampler, m[0] == 0x43)
+    }
+
+    /// Response to delete-face (0x45): [0x45, 4, id, 29, sampler].
+    public static func parseDeleteResponse(_ m: [UInt8]) -> (id: Int, sampler: Int)? {
+        guard m.count >= 5, m[0] == 0x45 else { return nil }
+        var id: Int?, sampler: Int?
+        for i in stride(from: 1, to: min(m.count - 1, 5), by: 2) {
+            switch m[i] {
+            case 4: id = Int(m[i + 1])
+            case 29: sampler = Int(m[i + 1])
+            default: break
+            }
+        }
+        guard let id, let sampler else { return nil }
+        return (id, sampler)
     }
 }

@@ -193,7 +193,7 @@ final class BandManager: NSObject, ObservableObject {
         guard sapReady else { return }
         send(service: SapService.oobe, OobeCodec.initSettingsRequest(
             date: Date(), timeZone: .current, localeId: currentLocaleId(), hour24: uses24HourClock()))
-        lastResult = "Time synced"
+        setTransientResult("Time synced")
     }
 
     func requestBattery() {
@@ -204,7 +204,7 @@ final class BandManager: NSObject, ObservableObject {
     func sendTestNotification() {
         enqueue(OutgoingNotification(app: .test, title: "Hello from iPhone",
                                      body: "If you can read this, Fit3 GodPasha 2 works 🎉")) { [weak self] result in
-            self?.lastResult = result
+            self?.setTransientResult(result)
         }
     }
 
@@ -283,16 +283,27 @@ final class BandManager: NSObject, ObservableObject {
             if me.facesLoading { me.send(service: SapService.watchface, WatchFaceCodec.installedFacesRequest) }
         }
         after(8, gen) { me in
-            if me.facesLoading { me.facesLoading = false; me.lastResult = "Band did not send its watch faces" }
+            if me.facesLoading { me.facesLoading = false; me.setTransientResult("Band did not send its watch faces") }
         }
     }
 
-    func selectWatchFace(_ face: WatchFaceCodec.Face) {
-        guard sapReady, let packet = WatchFaceCodec.setCurrentFaceRequest(id: face.wireId, sampler: face.sampler) else {
-            lastResult = "Choose this face on the band (touch & hold the watch face)"
+    func selectWatchFace(_ face: WatchFaceCodec.Face, colorIndex: Int? = nil) {
+        let sampler = colorIndex ?? face.sampler
+        guard sapReady, let packet = WatchFaceCodec.setCurrentFaceRequest(id: face.wireId, sampler: sampler) else {
+            setTransientResult("Choose this face on the band (touch & hold the watch face)")
             return
         }
-        lastResult = "Switching watch face…"
+        setTransientResult("Switching watch face…")
+        send(service: SapService.watchface, packet)
+    }
+
+    func deleteWatchFace(_ face: WatchFaceCodec.Face, colorIndex: Int? = nil) {
+        let sampler = colorIndex ?? face.sampler
+        guard sapReady, let packet = WatchFaceCodec.deleteFaceRequest(id: face.wireId, sampler: sampler) else {
+            setTransientResult("Cannot delete this watch face slot")
+            return
+        }
+        setTransientResult("Removing watch face slot…")
         send(service: SapService.watchface, packet)
     }
 
@@ -301,12 +312,12 @@ final class BandManager: NSObject, ObservableObject {
     /// Rings the band for 10 seconds, then turns it into a missed call.
     func sendTestCall() {
         startRinging(name: "Test call", number: "")
-        lastResult = "Ringing for 10 s…"
+        setTransientResult("Ringing for 10 s…")
         let gen = generation
         after(10, gen) { me in
             guard me.callRinging else { return }
             me.endCall(answered: false)
-            me.lastResult = "Test call ended (missed)"
+            me.setTransientResult("Test call ended (missed)")
         }
     }
 
@@ -356,9 +367,9 @@ final class BandManager: NSObject, ObservableObject {
                 callRinging = false
                 send(service: SapService.call, CallCodec.state(.idle))
             }
-            lastResult = "Declining from the band isn't possible on iPhone – band silenced"
+            setTransientResult("Declining from the band isn't possible on iPhone – band silenced")
         case .silence:
-            lastResult = "Band muted the call alert"
+            setTransientResult("Band muted the call alert")
         default:
             break
         }
@@ -557,11 +568,11 @@ final class BandManager: NSObject, ObservableObject {
                 switch event {
                 case .uiAccepted:
                     remoteCameraActive = true
-                    lastResult = "Remote camera ready on band"
+                    setTransientResult("Remote camera ready on band")
                     log.add("Remote camera UI accepted by band")
                 case .shutter(let subcommand):
                     lastShutterEvent = Date()
-                    lastResult = "Band camera shutter pressed (\(subcommand))"
+                    setTransientResult("Band camera shutter pressed (\(subcommand))")
                     log.add("Remote camera shutter: \(subcommand)")
                 case .unknown(let bytes):
                     log.add("Remote camera unknown: \(bytes.hex)")
@@ -577,7 +588,11 @@ final class BandManager: NSObject, ObservableObject {
             } else if let list = WatchFaceCodec.parseInstalledFaces(message) {
                 faces = list; facesLoading = false
             } else if let sel = WatchFaceCodec.parseSelection(message), sel.changed {
-                lastResult = "Watch face changed"
+                setTransientResult("Watch face changed")
+                let gen = generation
+                after(0.4, gen) { $0.loadWatchFaces() }
+            } else if let del = WatchFaceCodec.parseDeleteResponse(message) {
+                setTransientResult("Removed watch face \(del.id) (style \(del.sampler))")
                 let gen = generation
                 after(0.4, gen) { $0.loadWatchFaces() }
             }
@@ -681,7 +696,7 @@ final class BandManager: NSObject, ObservableObject {
 
     private var lastResultToken = 0
 
-    private func setTransientResult(_ text: String, clearAfter seconds: TimeInterval = 3) {
+    private func setTransientResult(_ text: String, clearAfter seconds: TimeInterval = 5) {
         lastResult = text
         lastResultToken += 1
         let token = lastResultToken
@@ -715,11 +730,11 @@ final class BandManager: NSObject, ObservableObject {
         }
     }
 
-    func syncHealth() {
+    func syncHealth(fullSync: Bool = false) {
         guard isReady else { return }
         Task { @MainActor [weak self] in
             guard let self, self.isReady else { return }
-            BandHealthStore.shared.startSync { packet in
+            BandHealthStore.shared.startSync(fullSync: fullSync) { packet in
                 self.send(service: SapService.health, packet)
             }
         }
@@ -742,7 +757,7 @@ final class BandManager: NSObject, ObservableObject {
         if isReady {
             send(service: SapService.find, FindPhoneCodec.phoneFoundAck)
         }
-        lastResult = "Find Phone alert silenced"
+        setTransientResult("Find Phone alert silenced")
     }
 
     func syncCalendar() {
@@ -751,7 +766,7 @@ final class BandManager: NSObject, ObservableObject {
             guard let self, self.isReady else { return }
             let events = CalendarService.shared.todayEvents()
             self.send(service: SapService.calendar, CalendarCodec.encodeEvents(events))
-            self.lastResult = "Synced \(events.count) calendar event(s)"
+            self.setTransientResult("Synced \(events.count) calendar event(s)")
         }
     }
 
@@ -765,32 +780,32 @@ final class BandManager: NSObject, ObservableObject {
         guard isReady else { return }
         remoteCameraActive = active
         send(service: SapService.remoteCamera, RemoteCameraCodec.setCameraActive(active))
-        lastResult = active ? "Opening camera remote on band…" : "Closed camera remote on band"
+        setTransientResult(active ? "Opening camera remote on band…" : "Closed camera remote on band")
     }
 
     func sendMedicalInfo(_ info: MedicalInfoCodec.MedicalInfo) {
         guard isReady else { return }
         let payload = MedicalInfoCodec.encode(info)
         send(service: SapService.medicalInfo, payload)
-        lastResult = payload.isEmpty ? "Cleared medical info on band" : "Sent medical info to band"
+        setTransientResult(payload.isEmpty ? "Cleared medical info on band" : "Sent medical info to band")
     }
 
     func setBandBrightness(_ level: Int) {
         guard isReady else { return }
         send(service: SapService.settings, BandSettingsCodec.setBrightness(level))
-        lastResult = "Band brightness set to \(level)/10"
+        setTransientResult("Band brightness set to \(level)/10")
     }
 
     func setRaiseToWake(_ enabled: Bool) {
         guard isReady else { return }
         send(service: SapService.settings, BandSettingsCodec.setRaiseToWake(enabled))
-        lastResult = enabled ? "Raise to wake enabled" : "Raise to wake disabled"
+        setTransientResult(enabled ? "Raise to wake enabled" : "Raise to wake disabled")
     }
 
     func setDndSync(_ enabled: Bool) {
         guard isReady else { return }
         send(service: SapService.settings, BandSettingsCodec.setDndSync(enabled))
-        lastResult = enabled ? "DND sync enabled" : "DND sync disabled"
+        setTransientResult(enabled ? "DND sync enabled" : "DND sync disabled")
     }
 
     private func handlePhoneGPSCommand(_ cmd: PhoneGPSCodec.BandCommand) {

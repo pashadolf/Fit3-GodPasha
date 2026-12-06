@@ -157,22 +157,6 @@ struct BandControlsView: View {
             }
             .disabled(!band.isReady)
 
-            Section("Remote Camera") {
-                Toggle("Band camera shutter UI", isOn: Binding(
-                    get: { band.remoteCameraActive },
-                    set: { band.setRemoteCameraActive($0) }
-                ))
-                .disabled(!band.isReady)
-                if let lastShutter = band.lastShutterEvent {
-                    HStack {
-                        Text("Last shutter press")
-                        Spacer()
-                        Text(lastShutter, style: .relative)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-
             Section("Band Actions") {
                 Button("Sync time now") { band.syncTime() }
                     .disabled(!band.isReady)

@@ -45,6 +45,8 @@ final class BandHealthStore: ObservableObject {
     private var syncSeq: UInt16 = 1
     private var capabilityDone = false
     private var pendingSync = false
+    private var pendingFullSync = false
+    private var activeSyncSince: UInt32 = 0
     private var lastSyncModen: UInt32 {
         get { UInt32(UserDefaults.standard.integer(forKey: "health.lastSyncModen")) }
         set { UserDefaults.standard.set(Int(newValue), forKey: "health.lastSyncModen") }
@@ -88,6 +90,7 @@ final class BandHealthStore: ObservableObject {
     func resetSession() {
         capabilityDone = false
         pendingSync = false
+        pendingFullSync = false
         isSyncing = false
         receiver.reset()
     }
@@ -98,18 +101,22 @@ final class BandHealthStore: ObservableObject {
         UserDefaults.standard.set(reading.bpm, forKey: "health.latestHR")
     }
 
-    func startSync(send: @escaping ([UInt8]) -> Void) {
+    func startSync(fullSync: Bool = false, send: @escaping ([UInt8]) -> Void) {
         isSyncing = true
-        syncStatus = capabilityDone ? "Syncing with band…" : "Waiting for band health handshake…"
+        activeSyncSince = fullSync ? 0 : lastSyncModen
         if !capabilityDone {
             pendingSync = true
+            pendingFullSync = fullSync
+            syncStatus = "Waiting for band health handshake…"
+        } else {
+            syncStatus = fullSync ? "Full sync with band…" : "Syncing with band…"
+            syncSeq &+= 1
+            send(HealthCodec.buildRequestData(seq: syncSeq, lastSync: activeSyncSince))
         }
-        syncSeq &+= 1
-        send(HealthCodec.buildRequestData(seq: syncSeq, lastSync: lastSyncModen))
-        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
             guard let self, self.isSyncing else { return }
             self.isSyncing = false
-            self.syncStatus = "No new data from band (try again)"
+            self.syncStatus = "No new data from band (try Full Sync)"
         }
     }
 
@@ -124,6 +131,8 @@ final class BandHealthStore: ObservableObject {
             return
         }
 
+        let syncSince = isSyncing ? activeSyncSince : lastSyncModen
+
         switch first {
         case HealthCodec.ModenCommand.watchCapabilityReq:
             Logbook.shared.add("Health: watch capability request -> replying")
@@ -131,8 +140,10 @@ final class BandHealthStore: ObservableObject {
             capabilityDone = true
             if pendingSync {
                 pendingSync = false
+                let full = pendingFullSync
+                pendingFullSync = false
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    self.startSync(send: send)
+                    self.startSync(fullSync: full, send: send)
                 }
             }
 
@@ -143,11 +154,11 @@ final class BandHealthStore: ObservableObject {
 
         case HealthCodec.ModenCommand.requestData:
             let seq = extractSeq(message) ?? 1
-            send(HealthCodec.buildRequestDataResponse(seq: seq, lastSync: lastSyncModen))
+            send(HealthCodec.buildRequestDataResponse(seq: seq, lastSync: syncSince))
 
         case 0x43: // REQUEST_DATA response from watch -> send mobile SYNC_DATA
             syncSeq &+= 1
-            send(HealthCodec.buildMobileSyncData(seq: syncSeq, lastSync: lastSyncModen))
+            send(HealthCodec.buildMobileSyncData(seq: syncSeq, lastSync: syncSince))
 
         case HealthCodec.ModenCommand.syncData:
             guard let parsed = HealthCodec.parseSyncMessage(message) else { return }
@@ -250,9 +261,11 @@ final class BandHealthStore: ObservableObject {
 
         let now = Date()
         lastSyncDate = now
-        lastSyncModen = HealthCodec.modenSeconds(from: now)
+        if let maxTs = parsed.maxModenTimestamp, maxTs > lastSyncModen {
+            lastSyncModen = maxTs
+        }
         UserDefaults.standard.set(now, forKey: "health.lastSyncDate")
-        syncStatus = "Synced \(parsed.steps.count) steps, \(parsed.heartRates.count) HR, \(parsed.workouts.count) workouts"
+        syncStatus = "Synced \(parsed.steps.count) steps, \(parsed.heartRates.count) HR, \(parsed.sleeps.count) sleep, \(parsed.workouts.count) workouts"
         Logbook.shared.add("Health sync: \(syncStatus)")
 
         if HealthKitManager.shared.isAuthorized {

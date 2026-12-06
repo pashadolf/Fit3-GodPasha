@@ -237,9 +237,19 @@ struct ContentView: View {
                 }
             }
 
-            Text(bandHealth.syncStatus)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            HStack {
+                Text(bandHealth.syncStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Full Sync") {
+                    band.syncHealth(fullSync: true)
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .disabled(!band.isReady || bandHealth.isSyncing)
+            }
         }
     }
 
@@ -707,9 +717,45 @@ struct ScannerView: View {
 
 struct WatchFacesView: View {
     @EnvironmentObject var band: BandManager
+    private let swatchColors: [Color] = [
+        .white, .blue, .mint, .green, .yellow,
+        .orange, .red, .pink, .purple, .indigo
+    ]
 
     var body: some View {
         List {
+            if let current = band.faces.first(where: { $0.current && $0.selectable }) {
+                Section("Accent Color / Style (\(current.label))") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(0..<10, id: \.self) { idx in
+                                Button {
+                                    band.selectWatchFace(current, colorIndex: idx)
+                                } label: {
+                                    ZStack {
+                                        Circle()
+                                            .fill(swatchColors[idx])
+                                            .frame(width: 32, height: 32)
+                                            .overlay(
+                                                Circle()
+                                                    .stroke(Color.primary.opacity(0.2), lineWidth: 1)
+                                            )
+                                        if current.sampler == idx {
+                                            Image(systemName: "checkmark")
+                                                .font(.caption.bold())
+                                                .foregroundStyle(idx == 0 ? .black : .white)
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Style \(idx)")
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+
             Section {
                 if band.facesLoading && band.faces.isEmpty {
                     HStack { ProgressView(); Text("Loading…").foregroundStyle(.secondary) }
@@ -727,9 +773,18 @@ struct WatchFacesView: View {
                         }
                     }
                     .disabled(!face.selectable)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        if face.selectable && !face.current {
+                            Button(role: .destructive) {
+                                band.deleteWatchFace(face)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                    }
                 }
             } footer: {
-                Text("Only faces already on the band can be selected. Installing new faces needs a Bluetooth mode iOS apps can't use.")
+                Text("Only faces already on the band can be selected. Tap a color swatch to customize the active face's style (0–9), or swipe a non-active slot to remove it.")
             }
             if !band.lastResult.isEmpty {
                 Text(band.lastResult).font(.footnote).foregroundStyle(.secondary)

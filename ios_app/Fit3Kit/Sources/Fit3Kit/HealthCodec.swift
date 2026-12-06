@@ -82,6 +82,29 @@ public enum HealthCodec {
         }
     }
 
+    public enum SleepStage: UInt8, Equatable, Sendable {
+        case awake = 0
+        case light = 1
+        case deep = 2
+        case rem = 3
+    }
+
+    public struct SleepStageRecord: Equatable, Sendable {
+        public let stage: SleepStage
+        public let start: Date
+        public let end: Date
+
+        public var durationMinutes: Int {
+            max(0, Int(end.timeIntervalSince(start) / 60))
+        }
+
+        public init(stage: SleepStage, start: Date, end: Date) {
+            self.stage = stage
+            self.start = start
+            self.end = end
+        }
+    }
+
     public struct SpO2Reading: Equatable, Sendable {
         public let percent: Int
         public let timestamp: Date
@@ -251,10 +274,26 @@ public enum HealthCodec {
         public var steps: [StepSummary] = []
         public var heartRates: [HeartRateReading] = []
         public var sleeps: [SleepSession] = []
+        public var sleepStages: [SleepStageRecord] = []
         public var stresses: [StressReading] = []
         public var spo2s: [SpO2Reading] = []
         public var workouts: [WorkoutRecord] = []
         public var daySummaries: [DaySummary] = []
+
+        /// Latest Moden timestamp (seconds since 1990-01-01) across all parsed records, or `nil` if empty.
+        public var maxModenTimestamp: UInt32? {
+            var dates: [Date] = []
+            dates.append(contentsOf: steps.map(\.timestamp))
+            dates.append(contentsOf: heartRates.map(\.timestamp))
+            dates.append(contentsOf: sleeps.map(\.end))
+            dates.append(contentsOf: sleepStages.map(\.end))
+            dates.append(contentsOf: stresses.map(\.timestamp))
+            dates.append(contentsOf: spo2s.map(\.timestamp))
+            dates.append(contentsOf: workouts.map(\.end))
+            dates.append(contentsOf: daySummaries.map(\.timestamp))
+            guard let latest = dates.max() else { return nil }
+            return HealthCodec.modenSeconds(from: latest)
+        }
     }
 
     public final class LargeDataReceiver {
@@ -326,7 +365,7 @@ public enum HealthCodec {
                     i += n
                     if hasNext == 0 { break }
                 }
-            } else if tag == 16 || tag == 19 || tag == 112 || tag == 12 || tag == 27 || tag == 128 || tag == 124 || tag == 126 || tag == 147 {
+            } else if tag == 16 || tag == 17 || tag == 19 || tag == 112 || tag == 12 || tag == 27 || tag == 128 || tag == 124 || tag == 126 || tag == 147 {
                 while i + 5 <= bytes.count {
                     let hasNext = bytes[i]
                     let n = Int(readU32(bytes, i + 1))
@@ -334,6 +373,7 @@ public enum HealthCodec {
                     guard i + n <= bytes.count else { return out }
                     let block = Array(bytes[i..<(i + n)])
                     if tag == 16, let sleep = parseSleepRecord(block) { out.sleeps.append(sleep) }
+                    else if tag == 17, let stage = parseSleepStageRecord(block) { out.sleepStages.append(stage) }
                     else if tag == 19, let stress = parseStressRecord(block) { out.stresses.append(stress) }
                     else if tag == 112, let spo2 = parseSpO2Record(block) { out.spo2s.append(spo2) }
                     else if tag == 12 || tag == 27 || tag == 128, let workout = parseWorkoutRecord(block) { out.workouts.append(workout) }
@@ -343,6 +383,21 @@ public enum HealthCodec {
                 }
             } else {
                 break
+            }
+        }
+        if !out.sleepStages.isEmpty {
+            let deep = out.sleepStages.filter { $0.stage == .deep }.reduce(0) { $0 + $1.durationMinutes }
+            let light = out.sleepStages.filter { $0.stage == .light }.reduce(0) { $0 + $1.durationMinutes }
+            let rem = out.sleepStages.filter { $0.stage == .rem }.reduce(0) { $0 + $1.durationMinutes }
+            let awake = out.sleepStages.filter { $0.stage == .awake }.reduce(0) { $0 + $1.durationMinutes }
+            if out.sleeps.isEmpty,
+               let minStart = out.sleepStages.map(\.start).min(),
+               let maxEnd = out.sleepStages.map(\.end).max(),
+               maxEnd >= minStart {
+                out.sleeps.append(SleepSession(start: minStart, end: maxEnd, deepMinutes: deep, lightMinutes: light, remMinutes: rem, awakeMinutes: awake))
+            } else if let lastIdx = out.sleeps.indices.last {
+                let s = out.sleeps[lastIdx]
+                out.sleeps[lastIdx] = SleepSession(start: s.start, end: s.end, deepMinutes: deep, lightMinutes: light, remMinutes: rem, awakeMinutes: awake)
             }
         }
         return out
@@ -433,11 +488,41 @@ public enum HealthCodec {
                 guard i + 16 <= b.count else { return nil }
                 i += 16
             default:
-                return nil
+                i = b.count
             }
         }
         guard let s = startTs, let e = endTs, e >= s else { return nil }
         return SleepSession(start: s, end: e)
+    }
+
+    private static func parseSleepStageRecord(_ b: [UInt8]) -> SleepStageRecord? {
+        var i = 0
+        var startTs: Date?
+        var endTs: Date?
+        var stage: SleepStage?
+        while i < b.count {
+            let tag = b[i]; i += 1
+            switch tag {
+            case 1, 2, 3, 5, 151, 153:
+                guard i + 4 <= b.count else { return nil }
+                if tag == 1 { startTs = date(fromModenSeconds: readU32(b, i)) }
+                else if tag == 2 { endTs = date(fromModenSeconds: readU32(b, i)) }
+                i += 4
+            case 83, 84, 85:
+                guard i < b.count else { return nil }
+                if tag == 84 || stage == nil, let parsed = SleepStage(rawValue: b[i]) {
+                    stage = parsed
+                }
+                i += 1
+            case 117:
+                guard i + 16 <= b.count else { return nil }
+                i += 16
+            default:
+                i = b.count
+            }
+        }
+        guard let s = startTs, let e = endTs, e >= s else { return nil }
+        return SleepStageRecord(stage: stage ?? .light, start: s, end: e)
     }
 
     private static func parseStressRecord(_ b: [UInt8]) -> StressReading? {
@@ -534,7 +619,7 @@ public enum HealthCodec {
                 distanceMeters = Int(readF32(b, i).rounded())
                 i += 4
             default:
-                return nil
+                i = b.count
             }
         }
         guard let act = activityType, let s = startTs else { return nil }

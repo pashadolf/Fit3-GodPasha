@@ -112,6 +112,9 @@ check(WatchFaceCodec.setCurrentFaceRequest(id: 22, sampler: 3) == h("0304161d03"
 let faceSel = WatchFaceCodec.parseSelection(h("4304161d03"))
 check(faceSel?.id == 22 && faceSel?.sampler == 3 && faceSel?.changed == true, "set face response")
 check(WatchFaceCodec.parseSelection(h("4304161c03")) == nil, "bad set face response")
+check(WatchFaceCodec.deleteFaceRequest(id: 22, sampler: 3) == h("0504161d03"), "delete face request")
+let faceDel = WatchFaceCodec.parseDeleteResponse(h("4504161d03"))
+check(faceDel?.id == 22 && faceDel?.sampler == 3, "delete face response")
 
 // --- Calls (service 3) ------------------------------------------------------------
 let cp = CallCodec.contactPacket(name: "Mom", number: "+91 98765 43210", when: Date(timeIntervalSince1970: 1.234))
@@ -170,6 +173,19 @@ let hrSummary = HealthCodec.summarizeHeartRates([
     .init(bpm: 80, timestamp: Date(timeIntervalSince1970: 300)),
 ])
 check(hrSummary?.min == 65 && hrSummary?.max == 125 && hrSummary?.mean == 90 && hrSummary?.latest.bpm == 80, "heart rate summary")
+
+// Sleep stage (tag 17) + trailing unknown TLV tag tolerance + maxModenTimestamp
+let sleepStageBlock: [UInt8] = [1, 100, 0, 0, 0, 2, 160, 0, 0, 0, 84, 2, 250, 1] // deep 60s, unknown trailing tag 250
+let sleepSyncMsg: [UInt8] = [0x82, 0x00, 17, 0, UInt8(sleepStageBlock.count), 0, 0, 0] + sleepStageBlock
+let sleepParsed = HealthCodec.parseSyncMessage(sleepSyncMsg)
+check(sleepParsed?.sleepStages.count == 1 && sleepParsed?.sleepStages[0].stage == .deep, "sleep stage tag 17 parsed")
+check(sleepParsed?.sleeps.count == 1 && sleepParsed?.sleeps[0].deepMinutes == 1, "sleep session synthesized from stages")
+check(sleepParsed?.maxModenTimestamp == 160, "maxModenTimestamp tracks latest record")
+
+let autoWorkoutBlock: [UInt8] = [1, 10, 0, 0, 0, 2, 70, 0, 0, 0, 64, 0xe9, 0x03, 0, 0, 250, 99] // 1001 Walking + unknown trailing tag 250
+let workoutSyncMsg: [UInt8] = [0x82, 0x00, 12, 0, UInt8(autoWorkoutBlock.count), 0, 0, 0] + autoWorkoutBlock
+let workoutParsed = HealthCodec.parseSyncMessage(workoutSyncMsg)
+check(workoutParsed?.workouts.count == 1 && workoutParsed?.workouts[0].name == "Walking", "auto workout tag 12 tolerates trailing tags")
 
 // --- Workout Catalog (120 entries) ------------------------------------------------
 check(WorkoutCatalog.names.count == 102, "102 workout IDs in catalog (got \(WorkoutCatalog.names.count))")
