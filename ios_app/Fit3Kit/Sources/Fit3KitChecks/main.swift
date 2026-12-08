@@ -162,8 +162,9 @@ check(MusicCodec.playbackStateResponse(mediaState).first == 0xd2, "music playbac
 
 // --- Health Sync (service 10) -----------------------------------------------------
 check(HealthCodec.capabilityResponse().first == 0xe0, "health capability response")
-check(HealthCodec.buildRequestData(seq: 1, lastSync: 0).first == 0x03, "health request data")
-check(HealthCodec.buildSyncAck(seq: 1, lastSync: 0).first == 0x42, "health sync ack")
+let reqData = HealthCodec.buildRequestData(seq: 1, lastSync: 0, endTime: 0x12345678)
+check(reqData.first == 0x03 && reqData.suffix(7).prefix(5) == [0x06, 0x78, 0x56, 0x34, 0x12], "health request data endTime in field 0x06")
+check(HealthCodec.buildSyncAck(seq: 1, lastSync: 0) == [0x42, 0x02, 0xe0, 0x01, 0x00, 0x04, 0x02, 0x01, 0x01], "health sync ack matches Fit3HealthCodec")
 
 let workout = HealthCodec.WorkoutRecord(activityType: 1002, start: Date(timeIntervalSince1970: 1000), end: Date(timeIntervalSince1970: 2800), calories: 310, distanceMeters: 5000)
 check(workout.name == "Running", "workout record name lookup")
@@ -174,11 +175,20 @@ let hrSummary = HealthCodec.summarizeHeartRates([
 ])
 check(hrSummary?.min == 65 && hrSummary?.max == 125 && hrSummary?.mean == 90 && hrSummary?.latest.bpm == 80, "heart rate summary")
 
-// Sleep stage (tag 17) + trailing unknown TLV tag tolerance + maxModenTimestamp
-let sleepStageBlock: [UInt8] = [1, 100, 0, 0, 0, 2, 160, 0, 0, 0, 84, 2, 250, 1] // deep 60s, unknown trailing tag 250
-let sleepSyncMsg: [UInt8] = [0x82, 0x00, 17, 0, UInt8(sleepStageBlock.count), 0, 0, 0] + sleepStageBlock
+// Sleep stage (tag 17) non-length-prefixed 8 inline fields + maxModenTimestamp
+let deepStage40003: [UInt8] = [0x43, 0x9c, 0x00, 0x00] // 40003 LE = .deep
+let uuid16 = [UInt8](repeating: 0xAA, count: 16)
+let sleepStageInline: [UInt8] = [
+    1, 100, 0, 0, 0,
+    2, 160, 0, 0, 0,
+    3, 0, 0, 0, 0,
+    5, 0, 0, 0, 0,
+    151, 0, 0, 0, 0,
+    153, 0, 0, 0, 0,
+    82] + deepStage40003 + [85] + uuid16
+let sleepSyncMsg: [UInt8] = [0x82, 0x00, 17, 0] + sleepStageInline
 let sleepParsed = HealthCodec.parseSyncMessage(sleepSyncMsg)
-check(sleepParsed?.sleepStages.count == 1 && sleepParsed?.sleepStages[0].stage == .deep, "sleep stage tag 17 parsed")
+check(sleepParsed?.sleepStages.count == 1 && sleepParsed?.sleepStages[0].stage == .deep, "sleep stage tag 17 inline parsed")
 check(sleepParsed?.sleeps.count == 1 && sleepParsed?.sleeps[0].deepMinutes == 1, "sleep session synthesized from stages")
 check(sleepParsed?.maxModenTimestamp == 160, "maxModenTimestamp tracks latest record")
 

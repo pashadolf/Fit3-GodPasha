@@ -163,6 +163,15 @@ struct BandControlsView: View {
                 Button("Refresh battery") { band.requestBattery() }
                     .disabled(!band.isReady)
             }
+
+            Section("Language") {
+                Picker("Band language", selection: $band.bandLanguageTag) {
+                    Text("Auto (iPhone)").tag("auto")
+                    ForEach(BandLanguages.ids.keys.sorted(), id: \.self) { tag in
+                        Text(Locale.current.localizedString(forIdentifier: tag) ?? tag).tag(tag)
+                    }
+                }
+            }
         }
         .navigationTitle("Band Controls")
     }

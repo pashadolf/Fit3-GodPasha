@@ -244,27 +244,29 @@ public enum HealthCodec {
         [0x04, 0x02, 0x01, result]
     }
 
-    private static func deviceInfoBlock(lastSync: UInt32) -> [UInt8] {
+    private static func deviceInfoBlock(lastSync: UInt32, endTime: UInt32 = modenSeconds(Date())) -> [UInt8] {
         let body: [UInt8] = [0x01, 0x00, 0x02, 0x00, 0x00, 0x03, 0x04, 0x33, 0x04]
             + SAMessage.le(lastSync)
-            + [0x05, 0, 0, 0, 0, 0x06, 0, 0, 0, 0, 0x07, 0x01]
+            + [0x05, 0, 0, 0, 0, 0x06]
+            + SAMessage.le(endTime)
+            + [0x07, 0x01]
         return [0x05, UInt8(body.count)] + body
     }
 
-    public static func buildRequestData(seq: UInt16, lastSync: UInt32 = 0) -> [UInt8] {
-        [ModenCommand.requestData] + seqTag(seq) + deviceInfoBlock(lastSync: lastSync)
+    public static func buildRequestData(seq: UInt16, lastSync: UInt32 = 0, endTime: UInt32 = modenSeconds(Date())) -> [UInt8] {
+        [ModenCommand.requestData] + seqTag(seq) + deviceInfoBlock(lastSync: lastSync, endTime: endTime)
     }
 
-    public static func buildMobileSyncData(seq: UInt16, lastSync: UInt32 = 0) -> [UInt8] {
-        [ModenCommand.syncData, 0x02] + seqTag(seq) + deviceInfoBlock(lastSync: lastSync)
+    public static func buildMobileSyncData(seq: UInt16, lastSync: UInt32 = 0, endTime: UInt32 = modenSeconds(Date())) -> [UInt8] {
+        [ModenCommand.syncData, 0x02] + seqTag(seq) + deviceInfoBlock(lastSync: lastSync, endTime: endTime)
     }
 
-    public static func buildRequestDataResponse(seq: UInt16, lastSync: UInt32 = 0) -> [UInt8] {
-        [0x43] + seqTag(seq) + messageInfo() + deviceInfoBlock(lastSync: lastSync)
+    public static func buildRequestDataResponse(seq: UInt16, lastSync: UInt32 = 0, endTime: UInt32 = modenSeconds(Date())) -> [UInt8] {
+        [0x43] + seqTag(seq) + messageInfo() + deviceInfoBlock(lastSync: lastSync, endTime: endTime)
     }
 
     public static func buildSyncAck(seq: UInt16, lastSync: UInt32 = 0, result: UInt8 = 0x01) -> [UInt8] {
-        [ModenCommand.syncDataAck, 0x03] + seqTag(seq) + messageInfo(result) + deviceInfoBlock(lastSync: lastSync)
+        [ModenCommand.syncDataAck, 0x02] + seqTag(seq) + messageInfo(result)
     }
 
     public struct SyncResult: Equatable, Sendable {
@@ -365,7 +367,16 @@ public enum HealthCodec {
                     i += n
                     if hasNext == 0 { break }
                 }
-            } else if tag == 16 || tag == 17 || tag == 19 || tag == 112 || tag == 12 || tag == 27 || tag == 128 || tag == 124 || tag == 126 || tag == 147 {
+            } else if tag == 17 {
+                while i < bytes.count {
+                    let hasNext = bytes[i]
+                    i += 1
+                    guard let (stage, nextIdx) = parseSleepStageInline(bytes, from: i) else { return out }
+                    if let stage { out.sleepStages.append(stage) }
+                    i = nextIdx
+                    if hasNext == 0 { break }
+                }
+            } else if tag == 16 || tag == 19 || tag == 112 || tag == 12 || tag == 27 || tag == 128 || tag == 124 || tag == 126 || tag == 147 {
                 while i + 5 <= bytes.count {
                     let hasNext = bytes[i]
                     let n = Int(readU32(bytes, i + 1))
@@ -373,7 +384,6 @@ public enum HealthCodec {
                     guard i + n <= bytes.count else { return out }
                     let block = Array(bytes[i..<(i + n)])
                     if tag == 16, let sleep = parseSleepRecord(block) { out.sleeps.append(sleep) }
-                    else if tag == 17, let stage = parseSleepStageRecord(block) { out.sleepStages.append(stage) }
                     else if tag == 19, let stress = parseStressRecord(block) { out.stresses.append(stress) }
                     else if tag == 112, let spo2 = parseSpO2Record(block) { out.spo2s.append(spo2) }
                     else if tag == 12 || tag == 27 || tag == 128, let workout = parseWorkoutRecord(block) { out.workouts.append(workout) }
@@ -495,12 +505,14 @@ public enum HealthCodec {
         return SleepSession(start: s, end: e)
     }
 
-    private static func parseSleepStageRecord(_ b: [UInt8]) -> SleepStageRecord? {
-        var i = 0
+    /// Parses one non-length-prefixed `tag 17` (`DATA_SLEEP_STAGE`) entry: 8 inline TLV fields.
+    private static func parseSleepStageInline(_ b: [UInt8], from start: Int) -> (SleepStageRecord?, Int)? {
+        var i = start
         var startTs: Date?
         var endTs: Date?
         var stage: SleepStage?
-        while i < b.count {
+        for _ in 0..<8 {
+            guard i < b.count else { return nil }
             let tag = b[i]; i += 1
             switch tag {
             case 1, 2, 3, 5, 151, 153:
@@ -508,21 +520,29 @@ public enum HealthCodec {
                 if tag == 1 { startTs = date(fromModenSeconds: readU32(b, i)) }
                 else if tag == 2 { endTs = date(fromModenSeconds: readU32(b, i)) }
                 i += 4
-            case 83, 84, 85:
-                guard i < b.count else { return nil }
-                if tag == 84 || stage == nil, let parsed = SleepStage(rawValue: b[i]) {
-                    stage = parsed
+            case 82:
+                guard i + 4 <= b.count else { return nil }
+                let raw = readU32(b, i)
+                switch raw {
+                case 40001: stage = .awake
+                case 40002: stage = .light
+                case 40003: stage = .deep
+                case 40004: stage = .rem
+                default:
+                    if raw <= 3, let s = SleepStage(rawValue: UInt8(raw)) { stage = s }
                 }
-                i += 1
-            case 117:
+                i += 4
+            case 85:
                 guard i + 16 <= b.count else { return nil }
                 i += 16
             default:
-                i = b.count
+                return nil
             }
         }
-        guard let s = startTs, let e = endTs, e >= s else { return nil }
-        return SleepStageRecord(stage: stage ?? .light, start: s, end: e)
+        if let s = startTs, let e = endTs, e >= s {
+            return (SleepStageRecord(stage: stage ?? .light, start: s, end: e), i)
+        }
+        return (nil, i)
     }
 
     private static func parseStressRecord(_ b: [UInt8]) -> StressReading? {

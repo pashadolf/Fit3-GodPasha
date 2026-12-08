@@ -54,10 +54,17 @@ final class BandManager: NSObject, ObservableObject {
     @Published private(set) var battery: BatteryCodec.Reading?
     @Published private(set) var lastResult = ""
     @Published private(set) var faces: [WatchFaceCodec.Face] = []
+    @Published private(set) var maxFaces: Int?
     @Published private(set) var facesLoading = false
     @Published private(set) var isFindingBand = false
     @Published private(set) var remoteCameraActive = false
     @Published private(set) var lastShutterEvent: Date?
+    @Published var bandLanguageTag: String = UserDefaults.standard.string(forKey: "band.languageTag") ?? "auto" {
+        didSet {
+            UserDefaults.standard.set(bandLanguageTag, forKey: "band.languageTag")
+            applyBandLanguage()
+        }
+    }
     @Published var workoutGpsSharingEnabled: Bool = UserDefaults.standard.bool(forKey: "band.workoutGpsSharing") {
         didSet { UserDefaults.standard.set(workoutGpsSharingEnabled, forKey: "band.workoutGpsSharing") }
     }
@@ -584,7 +591,7 @@ final class BandManager: NSObject, ObservableObject {
             }
         case SapService.watchface:
             if let info = WatchFaceCodec.parseAllFacesInfo(message) {
-                faces = info.faces; facesLoading = false
+                faces = info.faces; maxFaces = info.maximum; facesLoading = false
             } else if let list = WatchFaceCodec.parseInstalledFaces(message) {
                 faces = list; facesLoading = false
             } else if let sel = WatchFaceCodec.parseSelection(message), sel.changed {
@@ -885,8 +892,15 @@ final class BandManager: NSObject, ObservableObject {
         bytes.count > 48 ? Array(bytes.prefix(48)).hex + "… (\(bytes.count) bytes)" : bytes.hex
     }
 
+    func applyBandLanguage() {
+        guard sapReady else { return }
+        send(service: SapService.settings, SettingsCodec.languagePacket(localeId: currentLocaleId()))
+        setTransientResult("Band language updated")
+    }
+
     private func currentLocaleId() -> Int {
-        BandLanguages.localeId(forLanguageTag: Locale.preferredLanguages.first ?? "en")
+        let tag = bandLanguageTag == "auto" ? (Locale.preferredLanguages.first ?? "en") : bandLanguageTag
+        return BandLanguages.localeId(forLanguageTag: tag)
     }
 
     private func uses24HourClock() -> Bool {
