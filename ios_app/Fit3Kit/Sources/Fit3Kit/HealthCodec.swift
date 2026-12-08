@@ -244,7 +244,7 @@ public enum HealthCodec {
         [0x04, 0x02, 0x01, result]
     }
 
-    private static func deviceInfoBlock(lastSync: UInt32, endTime: UInt32 = modenSeconds(Date())) -> [UInt8] {
+    private static func deviceInfoBlock(lastSync: UInt32, endTime: UInt32 = modenSeconds(from: Date())) -> [UInt8] {
         let body: [UInt8] = [0x01, 0x00, 0x02, 0x00, 0x00, 0x03, 0x04, 0x33, 0x04]
             + SAMessage.le(lastSync)
             + [0x05, 0, 0, 0, 0, 0x06]
@@ -253,15 +253,15 @@ public enum HealthCodec {
         return [0x05, UInt8(body.count)] + body
     }
 
-    public static func buildRequestData(seq: UInt16, lastSync: UInt32 = 0, endTime: UInt32 = modenSeconds(Date())) -> [UInt8] {
+    public static func buildRequestData(seq: UInt16, lastSync: UInt32 = 0, endTime: UInt32 = modenSeconds(from: Date())) -> [UInt8] {
         [ModenCommand.requestData] + seqTag(seq) + deviceInfoBlock(lastSync: lastSync, endTime: endTime)
     }
 
-    public static func buildMobileSyncData(seq: UInt16, lastSync: UInt32 = 0, endTime: UInt32 = modenSeconds(Date())) -> [UInt8] {
+    public static func buildMobileSyncData(seq: UInt16, lastSync: UInt32 = 0, endTime: UInt32 = modenSeconds(from: Date())) -> [UInt8] {
         [ModenCommand.syncData, 0x02] + seqTag(seq) + deviceInfoBlock(lastSync: lastSync, endTime: endTime)
     }
 
-    public static func buildRequestDataResponse(seq: UInt16, lastSync: UInt32 = 0, endTime: UInt32 = modenSeconds(Date())) -> [UInt8] {
+    public static func buildRequestDataResponse(seq: UInt16, lastSync: UInt32 = 0, endTime: UInt32 = modenSeconds(from: Date())) -> [UInt8] {
         [0x43] + seqTag(seq) + messageInfo() + deviceInfoBlock(lastSync: lastSync, endTime: endTime)
     }
 
