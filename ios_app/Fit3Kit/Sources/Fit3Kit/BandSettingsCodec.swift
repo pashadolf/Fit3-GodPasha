@@ -59,6 +59,7 @@ public enum BandSettingsCodec {
         public static let sleepModeNow = 11
         public static let sleepModeSchedule = 12
         public static let theatreModeNow = 13
+        public static let phoneBattery = 20
         public static let fullSettings = 32
         public static let resetBand = 33
         public static let bandWearStatus = 34
@@ -146,5 +147,11 @@ public enum BandSettingsCodec {
     public static func parsePhoneBatteryRequest(_ message: [UInt8]) -> Bool? {
         guard message.count >= 3, message[0] == 0x12, message[1] == 0x00 else { return nil }
         return message[2] != 0x00
+    }
+
+    /// Phone -> Band on SAP Service 11 (`0x0B`): `BatteryProviderInfoSender.sendPhoneBatteryInfo` (`0x94`).
+    public static func phoneBatteryInfoPacket(percent: Int, charging: Bool) -> [UInt8] {
+        let clamped = max(0, min(100, percent))
+        return [0x94, 0x03, 0x0C, 0x00, 0x01, UInt8(clamped), 0x02, charging ? 0x01 : 0x00]
     }
 }

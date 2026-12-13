@@ -8,14 +8,14 @@ public enum FindPhoneCodec {
     public static let stopBandVibration: [UInt8] = [0x0F]
     public static let phoneFoundAck: [UInt8] = [0x41, 0x01]
 
-    /// Phone -> Band on SAP Service 2 (`0x02`): `FIND_MY_PHONE_START_ALERT_RES` (`0x41 0x02 <result> 0x03 0x00`).
+    /// Phone -> Band on SAP Service 2 (`0x02`): `FIND_MY_PHONE_START_ALERT_RES` (`0x40 0x02 <result> 0x03 0x00`, id=0, type=1).
     public static func startAlertResponse(ok: Bool = true) -> [UInt8] {
-        [0x41, 0x02, ok ? 0x00 : 0x01, 0x03, 0x00]
+        [0x40, 0x02, ok ? 0x00 : 0x01, 0x03, 0x00]
     }
 
-    /// Phone -> Band on SAP Service 2 (`0x02`): `FIND_MY_PHONE_STOP_ALERT_RES` (`0x43 0x02 <result> 0x03 0x00`).
+    /// Phone -> Band on SAP Service 2 (`0x02`): `FIND_MY_PHONE_STOP_ALERT_RES` (`0x41 0x02 <result> 0x03 0x00`, id=1, type=1).
     public static func stopAlertResponse(ok: Bool = true) -> [UInt8] {
-        [0x43, 0x02, ok ? 0x00 : 0x01, 0x03, 0x00]
+        [0x41, 0x02, ok ? 0x00 : 0x01, 0x03, 0x00]
     }
 
     /// Phone -> Band on SAP Service 2 (`0x02`): `FIND_MY_PHONE_FOUND_DEVICE_REQ` (`0x42`, typeResponse + id 2, silenced on phone).

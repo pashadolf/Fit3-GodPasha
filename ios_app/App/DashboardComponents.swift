@@ -183,13 +183,21 @@ struct BandControlsView: View {
             Section("Language") {
                 Picker("Band language", selection: $band.bandLanguageTag) {
                     Text("Auto (iPhone)").tag("auto")
-                    ForEach(BandLanguages.ids.keys.sorted(), id: \.self) { tag in
+                    ForEach(sortedLanguageTags, id: \.self) { tag in
                         Text(Locale.current.localizedString(forIdentifier: tag) ?? tag).tag(tag)
                     }
                 }
             }
         }
         .navigationTitle("Band Controls")
+    }
+
+    private var sortedLanguageTags: [String] {
+        BandLanguages.ids.keys.sorted { lhs, rhs in
+            let lName = Locale.current.localizedString(forIdentifier: lhs) ?? lhs
+            let rName = Locale.current.localizedString(forIdentifier: rhs) ?? rhs
+            return lName.localizedCaseInsensitiveCompare(rName) == .orderedAscending
+        }
     }
 }
 

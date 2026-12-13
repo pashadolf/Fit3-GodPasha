@@ -364,42 +364,53 @@ struct HealthMetricDetailSheet: View {
         case .heartRate:
             let samples = bandHealth.history.heartRates.filter { $0.timestamp >= cutoff }
             if period == .daily {
-                return samples.map {
-                    ChartPoint(date: $0.timestamp, label: $0.timestamp.formatted(date: .omitted, time: .shortened), value: Double($0.bpm))
-                }
+                return aggregateMinuteAverage(samples.map { ($0.timestamp, Double($0.bpm)) })
             }
             return aggregateDailyAverage(samples.map { ($0.timestamp, Double($0.bpm)) }, formatter: df)
 
         case .spo2:
             let samples = bandHealth.history.spo2s.filter { $0.timestamp >= cutoff }
             if period == .daily {
-                return samples.map {
-                    ChartPoint(date: $0.timestamp, label: $0.timestamp.formatted(date: .omitted, time: .shortened), value: Double($0.percent))
-                }
+                return aggregateMinuteAverage(samples.map { ($0.timestamp, Double($0.percent)) })
             }
             return aggregateDailyAverage(samples.map { ($0.timestamp, Double($0.percent)) }, formatter: df)
 
         case .stress:
             let samples = bandHealth.history.stresses.filter { $0.timestamp >= cutoff }
             if period == .daily {
-                return samples.map {
-                    ChartPoint(date: $0.timestamp, label: $0.timestamp.formatted(date: .omitted, time: .shortened), value: Double($0.level))
-                }
+                return aggregateMinuteAverage(samples.map { ($0.timestamp, Double($0.level)) })
             }
             return aggregateDailyAverage(samples.map { ($0.timestamp, Double($0.level)) }, formatter: df)
 
         case .sleep:
-            let sessions = bandHealth.history.sleeps.filter { $0.end >= cutoff }
+            let sessions = bandHealth.history.sleeps.filter { $0.end >= cutoff }.sorted { $0.end < $1.end }
             return sessions.map {
                 ChartPoint(date: $0.end, label: df.string(from: $0.end), value: Double($0.totalMinutes))
             }
 
         case .workouts:
-            let list = bandHealth.history.workouts.filter { $0.end >= cutoff }
+            let list = bandHealth.history.workouts.filter { $0.end >= cutoff }.sorted { $0.start < $1.start }
             return list.map {
                 let mins = max(1, Int($0.end.timeIntervalSince($0.start) / 60))
                 return ChartPoint(date: $0.start, label: df.string(from: $0.start), value: Double(mins))
             }
+        }
+    }
+
+    private func aggregateMinuteAverage(_ pairs: [(Date, Double)]) -> [ChartPoint] {
+        let cal = Calendar.current
+        let grouped = Dictionary(grouping: pairs) { pair -> Date in
+            let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: pair.0)
+            return cal.date(from: comps) ?? pair.0
+        }
+        return grouped.keys.sorted().map { minuteDate in
+            let vals = grouped[minuteDate]!.map(\.1)
+            let avg = vals.reduce(0, +) / Double(vals.count)
+            return ChartPoint(
+                date: minuteDate,
+                label: minuteDate.formatted(date: .omitted, time: .shortened),
+                value: avg
+            )
         }
     }
 

@@ -10,6 +10,7 @@ struct ContentView: View {
     @EnvironmentObject var spotify: SpotifyController
     @EnvironmentObject var weather: WeatherService
     @EnvironmentObject var findPhone: FindPhoneAlert
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var showingScanner = false
     @State private var selectedMetric: HealthMetricKind?
@@ -244,10 +245,11 @@ struct ContentView: View {
             }
         } label: {
             Image("SpotifyLogo")
+                .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
-                .frame(width: 36, height: 36)
                 .frame(width: 44, height: 44)
+                .foregroundStyle(colorScheme == .dark ? Color.white : Color.black)
         }
         .accessibilityLabel(spotify.isConnected ? "Disconnect Spotify" : "Connect Spotify")
 

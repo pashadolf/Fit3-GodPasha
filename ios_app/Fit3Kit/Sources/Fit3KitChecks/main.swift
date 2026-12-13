@@ -245,8 +245,8 @@ let calBytes = CalendarCodec.encodeEvents([.init(id: "ev1", title: "Standup", lo
 check(calBytes.first == 0xC1 && calBytes[1] == 1, "calendar encode events")
 
 // --- FindPhone (service 2 & 31) & Settings refinements ----------------------------
-check(FindPhoneCodec.startAlertResponse() == [0x41, 0x02, 0x00, 0x03, 0x00], "find phone start alert res")
-check(FindPhoneCodec.stopAlertResponse() == [0x43, 0x02, 0x00, 0x03, 0x00], "find phone stop alert res")
+check(FindPhoneCodec.startAlertResponse() == [0x40, 0x02, 0x00, 0x03, 0x00], "find phone start alert res")
+check(FindPhoneCodec.stopAlertResponse() == [0x41, 0x02, 0x00, 0x03, 0x00], "find phone stop alert res")
 check(FindPhoneCodec.phoneFoundRequest == [0x42, 0x02, 0x00, 0x03, 0x00], "find phone found device req")
 check(FindPhoneCodec.parseFindMyDeviceEvent([0x00, 0x01, 0x00]) == .startFindPhone, "service 2 find phone start")
 check(FindPhoneCodec.parseFindMyDeviceEvent([0x02, 0x03, 0x01]) == .stopFindPhone, "service 2 find phone stop")
@@ -258,6 +258,7 @@ check(FindPhoneCodec.parseBandEvent([0x41]) == .foundConfirmed, "find phone conf
 check(BandSettingsCodec.isResetAck([0x61, 0x01, 0x00]), "band reset ack")
 check(BandSettingsCodec.setModeConfig(2) == [0x8E, 0x01, 2], "band mode config")
 check(BandSettingsCodec.parsePhoneBatteryRequest([0x12, 0x00, 0x01]) == true, "phone battery req")
+check(BandSettingsCodec.phoneBatteryInfoPacket(percent: 82, charging: true) == [0x94, 0x03, 0x0C, 0x00, 0x01, 82, 0x02, 0x01], "phone battery info pkt")
 
 // --- MedicalInfo (service 29 / 0x1D) ----------------------------------------------
 check(MedicalInfoCodec.encode(.init()) == [], "empty medical info clears band")

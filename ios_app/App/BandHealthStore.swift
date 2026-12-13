@@ -131,7 +131,7 @@ final class BandHealthStore: ObservableObject {
         UserDefaults.standard.set(reading.bpm, forKey: "health.latestHR")
     }
 
-    private func setTransientSyncStatus(_ text: String, clearAfter seconds: TimeInterval = 5) {
+    private func setTransientSyncStatus(_ text: String, clearAfter seconds: TimeInterval = 3) {
         syncStatusClearWork?.cancel()
         syncStatus = text
         let work = DispatchWorkItem { [weak self] in

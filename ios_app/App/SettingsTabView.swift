@@ -76,14 +76,35 @@ struct SettingsTabView: View {
             Divider()
 
             HStack(spacing: 10) {
-                Button("Bands") { showingScanner = true }
-                    .buttonStyle(LiquidGlassButtonStyle())
-                    .frame(maxWidth: .infinity)
-                Button("Reconnect") { band.reconnect() }
-                    .buttonStyle(LiquidGlassButtonStyle())
-                    .frame(maxWidth: .infinity)
-                Button("Forget", role: .destructive) { band.forgetBand() }
-                    .buttonStyle(LiquidGlassButtonStyle())
+                Button {
+                    showingScanner = true
+                } label: {
+                    Text("Bands")
+                        .frame(maxWidth: .infinity)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .buttonStyle(LiquidGlassButtonStyle())
+
+                Button {
+                    band.reconnect()
+                } label: {
+                    Text("Reconnect")
+                        .frame(maxWidth: .infinity)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .buttonStyle(LiquidGlassButtonStyle())
+
+                Button(role: .destructive) {
+                    band.forgetBand()
+                } label: {
+                    Text("Forget")
+                        .frame(maxWidth: .infinity)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .buttonStyle(LiquidGlassButtonStyle())
             }
         }
     }

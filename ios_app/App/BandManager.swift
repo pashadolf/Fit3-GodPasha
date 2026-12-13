@@ -133,6 +133,7 @@ final class BandManager: NSObject, ObservableObject {
             CBCentralManagerOptionShowPowerAlertKey: true,
         ])
         #if os(iOS)
+        UIDevice.current.isBatteryMonitoringEnabled = true
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.significantTimeChangeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.syncTime()
@@ -142,6 +143,13 @@ final class BandManager: NSObject, ObservableObject {
         }
         center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             self?.requestBattery()
+            self?.pushPhoneBattery()
+        }
+        center.addObserver(forName: UIDevice.batteryLevelDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.pushPhoneBattery()
+        }
+        center.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.pushPhoneBattery()
         }
         #endif
     }
@@ -206,6 +214,17 @@ final class BandManager: NSObject, ObservableObject {
     func requestBattery() {
         guard sapReady else { return }
         send(service: SapService.settings, BatteryCodec.request)
+    }
+
+    func pushPhoneBattery() {
+        #if os(iOS)
+        guard sapReady else { return }
+        let level = UIDevice.current.batteryLevel
+        guard level >= 0 else { return }
+        let percent = max(0, min(100, Int((level * 100).rounded())))
+        let charging = UIDevice.current.batteryState == .charging || UIDevice.current.batteryState == .full
+        send(service: SapService.settings, BandSettingsCodec.phoneBatteryInfoPacket(percent: percent, charging: charging))
+        #endif
     }
 
     func sendTestNotification() {
@@ -511,6 +530,9 @@ final class BandManager: NSObject, ObservableObject {
             if let reading = BatteryCodec.parse(message) {
                 battery = reading
                 log.add("Battery \(reading.percent)%\(reading.charging ? " (charging)" : "")")
+            } else if let enabled = BandSettingsCodec.parsePhoneBatteryRequest(message) {
+                log.add("Phone battery request from band: enabled=\(enabled)")
+                if enabled { pushPhoneBattery() }
             }
         case SapService.notifications:
             if NotificationCodec.isIconCapability(message) {
@@ -724,6 +746,7 @@ final class BandManager: NSObject, ObservableObject {
         startHourlyWeatherTimer()
         let gen = generation
         after(0.3, gen) { $0.requestBattery() }
+        after(0.6, gen) { $0.pushPhoneBattery() }
         after(1.2, gen) { $0.syncWeather() }
         if !notificationsReady {
             requestNotificationCapability(attempt: 0)
@@ -743,7 +766,7 @@ final class BandManager: NSObject, ObservableObject {
 
     private var lastResultToken = 0
 
-    private func setTransientResult(_ text: String, clearAfter seconds: TimeInterval = 5) {
+    private func setTransientResult(_ text: String, clearAfter seconds: TimeInterval = 3) {
         lastResult = text
         lastResultToken += 1
         let token = lastResultToken
@@ -824,8 +847,11 @@ final class BandManager: NSObject, ObservableObject {
     }
 
     func setRemoteCameraActive(_ active: Bool) {
-        guard isReady else { return }
         remoteCameraActive = active
+        guard isReady else {
+            setTransientResult(active ? "Band not connected" : "Closed camera remote")
+            return
+        }
         send(service: SapService.remoteCamera, RemoteCameraCodec.setCameraActive(active))
         setTransientResult(active ? "Opening camera remote on band…" : "Closed camera remote on band")
     }
