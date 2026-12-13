@@ -29,9 +29,6 @@ final class SpotifyController: NSObject, ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: "spotify.accessToken") }
     }
     private var userDisconnected = false
-    private var lastReconnectAttempt: Date = .distantPast
-    private var reconnectTimeoutWorkItem: DispatchWorkItem?
-    private var pendingAction: (action: MusicCodec.RemoteAction, createdAt: Date)?
 
     private override init() {
         self.clientID = UserDefaults.standard.string(forKey: "spotify.clientId") ?? ""
@@ -62,8 +59,6 @@ final class SpotifyController: NSObject, ObservableObject {
         }
         self.appRemote = remote
         self.userDisconnected = false
-        reconnectTimeoutWorkItem?.cancel()
-        reconnectTimeoutWorkItem = nil
 
         if remote.isConnected {
             isConnected = true
@@ -77,38 +72,8 @@ final class SpotifyController: NSObject, ObservableObject {
         remote.authorizeAndPlayURI("")
     }
 
-    func reconnectIfPossible() {
-        guard !userDisconnected, !isConnected, !isConnecting, hasClientID, let token = accessToken else { return }
-        guard Date().timeIntervalSince(lastReconnectAttempt) >= 2.0 else { return }
-        lastReconnectAttempt = Date()
-
-        if appRemote == nil {
-            let config = SPTConfiguration(clientID: clientID.trimmingCharacters(in: .whitespacesAndNewlines), redirectURL: Self.redirectURI)
-            let remote = SPTAppRemote(configuration: config, logLevel: .none)
-            remote.delegate = self
-            self.appRemote = remote
-        }
-        guard let remote = appRemote, !remote.isConnected else { return }
-        remote.connectionParameters.accessToken = token
-        isConnecting = true
-        statusText = "Reconnecting to Spotify…"
-
-        reconnectTimeoutWorkItem?.cancel()
-        let timeout = DispatchWorkItem { [weak self] in
-            guard let self, self.isConnecting, !self.isConnected else { return }
-            self.isConnecting = false
-            self.statusText = "Not connected"
-        }
-        reconnectTimeoutWorkItem = timeout
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: timeout)
-        remote.connect()
-    }
-
     func disconnect() {
         userDisconnected = true
-        reconnectTimeoutWorkItem?.cancel()
-        reconnectTimeoutWorkItem = nil
-        pendingAction = nil
         appRemote?.disconnect()
         isConnected = false
         isConnecting = false
@@ -141,18 +106,9 @@ final class SpotifyController: NSObject, ObservableObject {
     }
 
     func executeRemote(_ action: MusicCodec.RemoteAction) -> Bool {
-        if let playerAPI = appRemote?.playerAPI, isConnected {
-            performPlayerAction(action, on: playerAPI)
-            return true
-        }
-        // SPTAppRemote drops the local IPC socket after ~30s of pause/backgrounding.
-        // Silently reconnect using the cached accessToken and replay the command once connected.
-        if !userDisconnected, hasClientID, accessToken != nil {
-            pendingAction = (action, Date())
-            reconnectIfPossible()
-            return true
-        }
-        return false
+        guard let playerAPI = appRemote?.playerAPI, isConnected else { return false }
+        performPlayerAction(action, on: playerAPI)
+        return true
     }
 
     private func performPlayerAction(_ action: MusicCodec.RemoteAction, on playerAPI: SPTAppRemotePlayerAPI) {
@@ -173,44 +129,28 @@ final class SpotifyController: NSObject, ObservableObject {
 extension SpotifyController: SPTAppRemoteDelegate, SPTAppRemotePlayerStateDelegate {
     nonisolated func appRemoteDidEstablishConnection(_ appRemote: SPTAppRemote) {
         Task { @MainActor in
-            self.reconnectTimeoutWorkItem?.cancel()
-            self.reconnectTimeoutWorkItem = nil
             self.isConnected = true
             self.isConnecting = false
             self.statusText = "Connected to Spotify"
             appRemote.playerAPI?.delegate = self
             appRemote.playerAPI?.subscribe(toPlayerState: nil)
-            if let pending = self.pendingAction,
-               Date().timeIntervalSince(pending.createdAt) <= 8.0,
-               let playerAPI = appRemote.playerAPI {
-                self.pendingAction = nil
-                self.performPlayerAction(pending.action, on: playerAPI)
-            } else {
-                self.pendingAction = nil
-            }
             BandManager.shared.pushMusicUpdate()
         }
     }
 
     nonisolated func appRemote(_ appRemote: SPTAppRemote, didFailConnectionAttemptWithError error: Error?) {
         Task { @MainActor in
-            self.reconnectTimeoutWorkItem?.cancel()
-            self.reconnectTimeoutWorkItem = nil
             self.isConnected = false
             self.isConnecting = false
-            self.pendingAction = nil
-            let msg = error?.localizedDescription ?? "Connection attempt failed"
-            self.statusText = "\(msg) — tap Connect Spotify"
+            self.statusText = "Not connected"
         }
     }
 
     nonisolated func appRemote(_ appRemote: SPTAppRemote, didDisconnectWithError error: Error?) {
         Task { @MainActor in
-            self.reconnectTimeoutWorkItem?.cancel()
-            self.reconnectTimeoutWorkItem = nil
             self.isConnected = false
             self.isConnecting = false
-            self.statusText = "Disconnected from Spotify"
+            self.statusText = "Not connected"
         }
     }
 

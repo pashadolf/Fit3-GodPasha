@@ -46,7 +46,7 @@ struct ContentView: View {
                 .padding(.vertical, 12)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("Fit3 GodPasha 2")
+            .navigationTitle("Fit3 GodPasha")
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

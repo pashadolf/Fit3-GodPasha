@@ -37,9 +37,7 @@ struct Fit3CompanionApp: App {
                     SpotifyController.shared.handleOpenURL(url)
                 }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active {
-                        SpotifyController.shared.reconnectIfPossible()
-                    } else if phase == .background {
+                    if phase == .background {
                         Self.scheduleBackgroundRefresh()
                     }
                 }

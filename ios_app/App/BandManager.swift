@@ -210,7 +210,7 @@ final class BandManager: NSObject, ObservableObject {
 
     func sendTestNotification() {
         enqueue(OutgoingNotification(app: .test, title: "Hello from iPhone",
-                                     body: "If you can read this, Fit3 GodPasha 2 works 🎉")) { [weak self] result in
+                                     body: "If you can read this, Fit3 GodPasha works 🎉")) { [weak self] result in
             self?.setTransientResult(result)
         }
     }
