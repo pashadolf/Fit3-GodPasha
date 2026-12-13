@@ -115,6 +115,9 @@ check(WatchFaceCodec.parseSelection(h("4304161c03")) == nil, "bad set face respo
 check(WatchFaceCodec.deleteFaceRequest(id: 22, sampler: 3) == h("0504161d03"), "delete face request")
 let faceDel = WatchFaceCodec.parseDeleteResponse(h("4504161d03"))
 check(faceDel?.id == 22 && faceDel?.sampler == 3, "delete face response")
+let faceColor0 = WatchFaceCodec.Face(id: 79, wireId: 79, sampler: 0, name: nil, current: true)
+let faceColor2 = WatchFaceCodec.Face(id: 79, wireId: 79, sampler: 2, name: nil, current: false)
+check(faceColor0.listId != faceColor2.listId, "watch face listId distinguishes color variants")
 
 // --- Calls (service 3) ------------------------------------------------------------
 let cp = CallCodec.contactPacket(name: "Mom", number: "+91 98765 43210", when: Date(timeIntervalSince1970: 1.234))
@@ -168,6 +171,9 @@ check(HealthCodec.buildSyncAck(seq: 1, lastSync: 0) == [0x42, 0x02, 0xe0, 0x01, 
 
 let workout = HealthCodec.WorkoutRecord(activityType: 1002, start: Date(timeIntervalSince1970: 1000), end: Date(timeIntervalSince1970: 2800), calories: 310, distanceMeters: 5000)
 check(workout.name == "Running", "workout record name lookup")
+let encodedWorkout = try JSONEncoder().encode(workout)
+let decodedWorkout = try JSONDecoder().decode(HealthCodec.WorkoutRecord.self, from: encodedWorkout)
+check(decodedWorkout == workout, "workout record Codable round-trip")
 let hrSummary = HealthCodec.summarizeHeartRates([
     .init(bpm: 65, timestamp: Date(timeIntervalSince1970: 100)),
     .init(bpm: 125, timestamp: Date(timeIntervalSince1970: 200)),
@@ -222,10 +228,16 @@ let gpsPkt = PhoneGPSCodec.encodeSample(.init(latitude: 37.5665, longitude: 126.
 check(gpsPkt.first == 0xC3 && gpsPkt.suffix(2) == [0x3F, 0x01], "gps sample auto-pause flag")
 
 // --- RemoteCamera (service 23 / 0x17) ---------------------------------------------
-check(RemoteCameraCodec.setCameraActive(true) == [0x00, 0x01], "camera active cmd")
+check(RemoteCameraCodec.setCameraActive(true) == [0x05, 0x05, 0x01], "camera visibility show cmd")
+check(RemoteCameraCodec.setCameraActive(false) == [0x05, 0x05, 0x00], "camera visibility hide cmd")
+check(RemoteCameraCodec.parse([0x01]) == .launchRequested, "camera launch requested")
+check(RemoteCameraCodec.parse([0x02, 0x01]) == .shutter(subcommand: 0x01), "camera takeShot request")
+check(RemoteCameraCodec.parse([0x06]) == .exitRequested, "camera exit requested")
 check(RemoteCameraCodec.parse([0x40, 0x07, 0x01]) == .uiAccepted, "camera ui accepted")
+check(RemoteCameraCodec.parse([0x45, 0x05, 0x01]) == .uiAccepted, "camera visibility ack")
 check(RemoteCameraCodec.parse([0x44, 0x01]) == .shutter(subcommand: 0x01), "camera shutter")
 check(RemoteCameraCodec.parse([0x00, 0x01, 0x45, 0x02]) == .shutter(subcommand: 0x02), "camera framed shutter")
+check(RemoteCameraCodec.launchCameraAck == [0x41, 0x03, 0x01] && RemoteCameraCodec.takeShotAck == [0x42, 0x01, 0x01] && RemoteCameraCodec.exitCameraAck == [0x46, 0x06, 0x01], "camera acks")
 
 // --- Calendar (service 8) ---------------------------------------------------------
 check(CalendarCodec.parseRequest([0x01]) == .todayEvents, "calendar today request")

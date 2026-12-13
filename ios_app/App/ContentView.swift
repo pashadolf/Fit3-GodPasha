@@ -1,20 +1,19 @@
 import SwiftUI
 import Fit3Kit
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct ContentView: View {
     @EnvironmentObject var band: BandManager
     @EnvironmentObject var bandHealth: BandHealthStore
-    @EnvironmentObject var healthKit: HealthKitManager
     @EnvironmentObject var spotify: SpotifyController
     @EnvironmentObject var weather: WeatherService
-    @EnvironmentObject var calendar: CalendarService
     @EnvironmentObject var findPhone: FindPhoneAlert
 
     @State private var showingScanner = false
+    @State private var selectedMetric: HealthMetricKind?
     @FocusState private var spotifyFieldFocused: Bool
-    @State private var callsEnabled = CallMonitor.shared.enabled
-    @State private var missedCalls = CallMonitor.shared.notifyMissed
-    @State private var keepAlive = KeepAlive.shared.enabled
 
     private let stepGoal = 10_000
     private let metricColumns = [
@@ -23,29 +22,59 @@ struct ContentView: View {
     ]
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(spacing: 14) {
-                    if findPhone.isRinging {
-                        findPhoneBanner
-                    }
-                    bandHeroCard
-                    activityCard
-                    metricsGrid
-                    lastWorkoutCard
-                    weatherCard
-                    musicSpotifyCard
-                    if band.hasSavedBand {
-                        smartFeaturesCard
-                    }
-                    callsBackgroundCard
-                    appleHealthCard
-                    helpDebugCard
+        TabView {
+            homeTab
+                .tabItem {
+                    Label("Home", systemImage: "house.fill")
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+
+            SettingsTabView(showingScanner: $showingScanner)
+                .tabItem {
+                    Label("Settings", systemImage: "gearshape.fill")
+                }
+        }
+        .sheet(isPresented: $showingScanner) { ScannerView() }
+        .sheet(item: $selectedMetric) { kind in
+            HealthMetricDetailSheet(kind: kind)
+        }
+    }
+
+    // MARK: - Home Tab
+
+    private var homeTab: some View {
+        NavigationStack {
+            ZStack {
+                LiquidGlassBackground()
+                ScrollView {
+                    LazyVStack(spacing: 14) {
+                        if findPhone.isRinging {
+                            findPhoneBanner
+                        }
+                        bandHeroCard
+
+                        Button {
+                            selectedMetric = .activity
+                        } label: {
+                            activityCard
+                        }
+                        .buttonStyle(.plain)
+
+                        metricsGrid
+
+                        Button {
+                            selectedMetric = .workouts
+                        } label: {
+                            lastWorkoutCard
+                        }
+                        .buttonStyle(.plain)
+
+                        weatherCard
+                        musicSpotifyCard
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
             }
-            .background(Color(.systemGroupedBackground))
             .navigationTitle("Fit3 GodPasha")
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
@@ -62,7 +91,6 @@ struct ContentView: View {
                     Button("Done") { spotifyFieldFocused = false }
                 }
             }
-            .sheet(isPresented: $showingScanner) { ScannerView() }
         }
     }
 
@@ -88,8 +116,7 @@ struct ContentView: View {
                 Button("I Found It") {
                     band.stopFindPhoneAlert()
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .buttonStyle(LiquidGlassButtonStyle(tone: .prominent(.red)))
             }
         }
     }
@@ -103,7 +130,7 @@ struct ContentView: View {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: band.isReady ? [.blue, .indigo] : [.gray.opacity(0.4), .gray.opacity(0.2)],
+                                colors: band.isReady ? [.blue, .indigo] : [.gray.opacity(0.45), .gray.opacity(0.25)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
@@ -157,7 +184,7 @@ struct ContentView: View {
                         Label(bandHealth.isSyncing ? "Syncing…" : "Sync", systemImage: "arrow.triangle.2.circlepath")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(LiquidGlassButtonStyle(tone: .prominent(.blue)))
                     .disabled(!band.isReady || bandHealth.isSyncing)
 
                     if band.isFindingBand {
@@ -167,8 +194,7 @@ struct ContentView: View {
                             Label("Cancel Finding", systemImage: "stop.circle.fill")
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.red)
+                        .buttonStyle(LiquidGlassButtonStyle(tone: .prominent(.red)))
                     } else {
                         Button {
                             band.findMyBand()
@@ -176,7 +202,7 @@ struct ContentView: View {
                             Label("Find Band", systemImage: "speaker.wave.2.fill")
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(LiquidGlassButtonStyle())
                         .disabled(!band.isReady)
                     }
                 } else {
@@ -186,7 +212,7 @@ struct ContentView: View {
                         Label("Find my Galaxy Fit3", systemImage: "magnifyingglass")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(LiquidGlassButtonStyle(tone: .prominent(.blue)))
                 }
             }
         }
@@ -246,8 +272,7 @@ struct ContentView: View {
                     band.syncHealth(fullSync: true)
                 }
                 .font(.caption.weight(.semibold))
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
+                .buttonStyle(LiquidGlassButtonStyle())
                 .disabled(!band.isReady || bandHealth.isSyncing)
             }
         }
@@ -272,41 +297,61 @@ struct ContentView: View {
 
     private var metricsGrid: some View {
         LazyVGrid(columns: metricColumns, spacing: 12) {
-            MetricTileCard(
-                title: "Heart Rate",
-                icon: "heart.fill",
-                color: .red,
-                value: bandHealth.latestHeartRate.map { "\($0)" } ?? "—",
-                unit: "BPM",
-                subtitle: heartRateSubtitle
-            )
+            Button {
+                selectedMetric = .heartRate
+            } label: {
+                MetricTileCard(
+                    title: "Heart Rate",
+                    icon: "heart.fill",
+                    color: .red,
+                    value: bandHealth.latestHeartRate.map { "\($0)" } ?? "—",
+                    unit: "BPM",
+                    subtitle: heartRateSubtitle
+                )
+            }
+            .buttonStyle(.plain)
 
-            MetricTileCard(
-                title: "Blood Oxygen",
-                icon: "lungs.fill",
-                color: .cyan,
-                value: bandHealth.latestSpO2.map { "\($0)" } ?? "—",
-                unit: "%",
-                subtitle: bandHealth.latestSpO2 != nil ? "SpO2 saturation" : "No reading yet"
-            )
+            Button {
+                selectedMetric = .spo2
+            } label: {
+                MetricTileCard(
+                    title: "Blood Oxygen",
+                    icon: "lungs.fill",
+                    color: .cyan,
+                    value: bandHealth.latestSpO2.map { "\($0)" } ?? "—",
+                    unit: "%",
+                    subtitle: bandHealth.latestSpO2 != nil ? "SpO2 saturation" : "No reading yet"
+                )
+            }
+            .buttonStyle(.plain)
 
-            MetricTileCard(
-                title: "Stress",
-                icon: "brain.head.profile",
-                color: .purple,
-                value: bandHealth.latestStress.map { "\($0)" } ?? "—",
-                unit: "/ 100",
-                subtitle: stressSubtitle
-            )
+            Button {
+                selectedMetric = .stress
+            } label: {
+                MetricTileCard(
+                    title: "Stress",
+                    icon: "brain.head.profile",
+                    color: .purple,
+                    value: bandHealth.latestStress.map { "\($0)" } ?? "—",
+                    unit: "/ 100",
+                    subtitle: stressSubtitle
+                )
+            }
+            .buttonStyle(.plain)
 
-            MetricTileCard(
-                title: "Sleep",
-                icon: "bed.double.fill",
-                color: .indigo,
-                value: sleepValue,
-                unit: "",
-                subtitle: sleepSubtitle
-            )
+            Button {
+                selectedMetric = .sleep
+            } label: {
+                MetricTileCard(
+                    title: "Sleep",
+                    icon: "bed.double.fill",
+                    color: .indigo,
+                    value: sleepValue,
+                    unit: "",
+                    subtitle: sleepSubtitle
+                )
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -317,11 +362,11 @@ struct ContentView: View {
         if let ts = bandHealth.heartRateTimestamp {
             return ts.formatted(date: .omitted, time: .shortened)
         }
-        return "Tap Sync to fetch"
+        return "Tap for trends"
     }
 
     private var stressSubtitle: String {
-        guard let s = bandHealth.latestStress else { return "No reading yet" }
+        guard let s = bandHealth.latestStress else { return "Tap for trends" }
         switch s {
         case ..<30: return "Relaxed"
         case ..<60: return "Moderate"
@@ -339,7 +384,7 @@ struct ContentView: View {
         if let deep = bandHealth.lastSleepDeepMinutes, let rem = bandHealth.lastSleepRemMinutes, (deep + rem) > 0 {
             return "Deep \(deep)m · REM \(rem)m"
         }
-        return bandHealth.lastSleepMinutes != nil ? "Last recorded sleep" : "No sleep data yet"
+        return bandHealth.lastSleepMinutes != nil ? "Tap for sleep stages" : "Tap for trends"
     }
 
     // MARK: - Last Workout Card
@@ -350,7 +395,7 @@ struct ContentView: View {
                 title: "Last Workout",
                 icon: "figure.run",
                 color: .mint,
-                trailing: bandHealth.latestWorkout.map { $0.end.formatted(date: .abbreviated, time: .shortened) }
+                trailing: bandHealth.latestWorkout.map { $0.end.formatted(date: .abbreviated, time: .shortened) } ?? "History"
             )
 
             if let workout = bandHealth.latestWorkout {
@@ -375,7 +420,7 @@ struct ContentView: View {
                     }
                 }
             } else {
-                Text("No workouts synced yet. Complete a workout on your Fit3 and tap Sync.")
+                Text("No workouts synced yet. Tap to view your 30-day workout history.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -395,7 +440,7 @@ struct ContentView: View {
                 Button(weather.isFetching ? "Updating…" : "Sync") {
                     band.syncWeather()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(LiquidGlassButtonStyle())
                 .disabled(!band.isReady || weather.isFetching)
             }
         }
@@ -436,13 +481,12 @@ struct ContentView: View {
                     Button("Disconnect Spotify", role: .destructive) {
                         spotify.disconnect()
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(LiquidGlassButtonStyle())
                 } else {
                     Button("Connect Spotify") {
                         spotify.connect()
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.green)
+                    .buttonStyle(LiquidGlassButtonStyle(tone: .prominent(.green)))
                 }
                 Spacer()
                 Text(spotify.statusText)
@@ -454,201 +498,6 @@ struct ContentView: View {
             Text("Redirect URI: fit3godpasha://spotify-callback · Bundle ID: com.fit3godpasha2.app")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-        }
-    }
-
-    // MARK: - Smart Features Card
-
-    private var smartFeaturesCard: some View {
-        DashboardCard {
-            CardHeader(title: "Band Features", icon: "sparkles", color: .blue)
-
-            VStack(spacing: 10) {
-                HStack {
-                    Label("Calendar sync", systemImage: "calendar")
-                    Spacer()
-                    if calendar.isAuthorized {
-                        Button("Sync (\(calendar.todayEventCount))") {
-                            band.syncCalendar()
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(!band.isReady)
-                    } else {
-                        Button("Allow Access") {
-                            Task {
-                                if await calendar.requestAccess(), band.isReady {
-                                    band.syncCalendar()
-                                }
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                }
-
-                Divider()
-
-                Toggle(isOn: $band.workoutGpsSharingEnabled) {
-                    Label("Share phone GPS for workouts", systemImage: "location.fill")
-                }
-
-                Divider()
-
-                Toggle(isOn: Binding(
-                    get: { band.remoteCameraActive },
-                    set: { band.setRemoteCameraActive($0) }
-                )) {
-                    Label("Remote camera shutter", systemImage: "camera.fill")
-                }
-                .disabled(!band.isReady)
-
-                Divider()
-
-                NavigationLink {
-                    WatchFacesView()
-                } label: {
-                    HStack {
-                        Label("Watch faces", systemImage: "applewatch.watchface")
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-                .disabled(!band.isReady)
-
-                Divider()
-
-                NavigationLink {
-                    BandControlsView()
-                } label: {
-                    HStack {
-                        Label("Display & band controls", systemImage: "slider.horizontal.3")
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-
-                Divider()
-
-                NavigationLink {
-                    MedicalInfoView()
-                } label: {
-                    HStack {
-                        Label("Emergency medical info", systemImage: "cross.case.fill")
-                            .foregroundStyle(.red)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-
-                Divider()
-
-                HStack(spacing: 10) {
-                    Button("Test notification") { band.sendTestNotification() }
-                        .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity)
-                        .disabled(!band.isReady)
-                    Button("Test call (10 s)") { band.sendTestCall() }
-                        .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity)
-                        .disabled(!band.isReady)
-                }
-            }
-            .font(.subheadline)
-        }
-    }
-
-    // MARK: - Calls & Background Card
-
-    private var callsBackgroundCard: some View {
-        DashboardCard {
-            CardHeader(title: "Calls & Background", icon: "phone.fill", color: .purple)
-            Toggle("Incoming call alerts", isOn: $callsEnabled)
-                .onChange(of: callsEnabled) { _, v in CallMonitor.shared.enabled = v }
-            Toggle("Missed call alerts", isOn: $missedCalls)
-                .onChange(of: missedCalls) { _, v in CallMonitor.shared.notifyMissed = v }
-                .disabled(!callsEnabled)
-            Toggle("Keep running in background", isOn: $keepAlive)
-                .onChange(of: keepAlive) { _, v in KeepAlive.shared.enabled = v }
-            Text("Keep running in background plays inaudible audio so iOS delivers call and Find Phone alerts reliably.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    // MARK: - Apple Health Card
-
-    private var appleHealthCard: some View {
-        DashboardCard {
-            CardHeader(title: "Apple Health", icon: "heart.text.square.fill", color: .pink)
-            HStack {
-                Label(
-                    healthKit.isAuthorized ? "Connected" : "Not connected",
-                    systemImage: healthKit.isAuthorized ? "checkmark.circle.fill" : "heart"
-                )
-                .foregroundStyle(healthKit.isAuthorized ? .green : .secondary)
-                Spacer()
-                if let lastSync = healthKit.lastSyncDate {
-                    Text(lastSync, style: .relative)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else if !healthKit.isAuthorized {
-                    Button("Connect") {
-                        Task { await healthKit.requestAuthorization() }
-                    }
-                    .buttonStyle(.bordered)
-                }
-            }
-            if let error = healthKit.authorizationError {
-                Text(error.contains("com.apple.developer.healthkit")
-                     ? "Apple Health sync requires a paid Apple Developer account (free SideStore signing strips HealthKit)."
-                     : error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
-        }
-    }
-
-    // MARK: - Help & Debugging Card
-
-    private var helpDebugCard: some View {
-        DashboardCard {
-            CardHeader(title: "Help & Debugging", icon: "wrench.and.screwdriver.fill", color: .gray)
-            NavigationLink {
-                ShortcutsHelpView()
-            } label: {
-                HStack {
-                    Label("SMS forwarding (Shortcuts)", systemImage: "message.fill")
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-                }
-            }
-            Divider()
-            NavigationLink {
-                LogView()
-            } label: {
-                HStack {
-                    Label("Protocol log", systemImage: "doc.text.magnifyingglass")
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-                }
-            }
-            if band.hasSavedBand {
-                Divider()
-                HStack(spacing: 10) {
-                    Button("Choose band") { showingScanner = true }
-                        .buttonStyle(.bordered)
-                    Button("Reconnect") { band.reconnect() }
-                        .buttonStyle(.bordered)
-                    Spacer()
-                    Button("Forget", role: .destructive) { band.forgetBand() }
-                        .buttonStyle(.bordered)
-                }
-            }
         }
     }
 
@@ -724,16 +573,22 @@ struct WatchFacesView: View {
                 if band.facesLoading && band.faces.isEmpty {
                     HStack { ProgressView(); Text("Loading…").foregroundStyle(.secondary) }
                 }
-                ForEach(band.faces) { face in
+                ForEach(band.faces, id: \.listId) { face in
                     Button {
                         band.selectWatchFace(face)
                     } label: {
-                        HStack {
+                        HStack(spacing: 12) {
+                            WatchFaceThumbnailView(faceId: face.id, sampler: face.sampler)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(face.label)
+                                    .font(.body.weight(face.current ? .semibold : .regular))
+                                Text("Color \(face.sampler)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
                             Image(systemName: face.current ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(face.current ? .green : .secondary)
-                            Text(face.label)
-                            Spacer()
-                            Text("Color \(face.sampler)").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .disabled(!face.selectable)
@@ -752,6 +607,48 @@ struct WatchFacesView: View {
         .navigationTitle("Watch faces")
         .refreshable { band.loadWatchFaces() }
         .onAppear { band.loadWatchFaces() }
+    }
+}
+
+private struct WatchFaceThumbnailView: View {
+    let faceId: Int
+    let sampler: Int
+
+    var body: some View {
+        Group {
+            if let img = loadThumbnail() {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.secondary.opacity(0.15))
+                    Image(systemName: "applewatch.watchface")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(width: 40, height: 62)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.primary.opacity(0.14), lineWidth: 1)
+        )
+    }
+
+    private func loadThumbnail() -> UIImage? {
+        #if canImport(UIKit)
+        let name = String(format: "wf_%05d_%d", faceId, sampler)
+        if let url = Bundle.main.url(forResource: name, withExtension: "png")
+            ?? Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "WatchFaces")
+            ?? Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Resources/WatchFaces"),
+           let data = try? Data(contentsOf: url) {
+            return UIImage(data: data)
+        }
+        #endif
+        return nil
     }
 }
 

@@ -34,7 +34,7 @@ public enum HealthCodec {
         case pedometerDaySummary = 147
     }
 
-    public struct StepSummary: Equatable, Sendable {
+    public struct StepSummary: Equatable, Codable, Sendable {
         public let steps: Int
         public let distanceMeters: Int
         public let calories: Int
@@ -48,7 +48,7 @@ public enum HealthCodec {
         }
     }
 
-    public struct HeartRateReading: Equatable, Sendable {
+    public struct HeartRateReading: Equatable, Codable, Sendable {
         public let bpm: Int
         public let timestamp: Date
         public let sensorContact: Bool
@@ -60,7 +60,7 @@ public enum HealthCodec {
         }
     }
 
-    public struct SleepSession: Equatable, Sendable {
+    public struct SleepSession: Equatable, Codable, Sendable {
         public let start: Date
         public let end: Date
         public let deepMinutes: Int
@@ -82,14 +82,14 @@ public enum HealthCodec {
         }
     }
 
-    public enum SleepStage: UInt8, Equatable, Sendable {
+    public enum SleepStage: UInt8, Equatable, Codable, Sendable {
         case awake = 0
         case light = 1
         case deep = 2
         case rem = 3
     }
 
-    public struct SleepStageRecord: Equatable, Sendable {
+    public struct SleepStageRecord: Equatable, Codable, Sendable {
         public let stage: SleepStage
         public let start: Date
         public let end: Date
@@ -105,7 +105,7 @@ public enum HealthCodec {
         }
     }
 
-    public struct SpO2Reading: Equatable, Sendable {
+    public struct SpO2Reading: Equatable, Codable, Sendable {
         public let percent: Int
         public let timestamp: Date
 
@@ -115,7 +115,7 @@ public enum HealthCodec {
         }
     }
 
-    public struct StressReading: Equatable, Sendable {
+    public struct StressReading: Equatable, Codable, Sendable {
         public let level: Int
         public let min: Int?
         public let max: Int?
@@ -129,7 +129,7 @@ public enum HealthCodec {
         }
     }
 
-    public struct WorkoutRecord: Equatable, Sendable {
+    public struct WorkoutRecord: Equatable, Codable, Sendable {
         public let activityType: Int
         public let start: Date
         public let end: Date
@@ -149,7 +149,7 @@ public enum HealthCodec {
         }
     }
 
-    public struct DaySummary: Equatable, Sendable {
+    public struct DaySummary: Equatable, Codable, Sendable {
         public let steps: Int
         public let calories: Int
         public let distanceMeters: Int

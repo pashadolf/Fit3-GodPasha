@@ -21,6 +21,27 @@ final class BandHealthStore: ObservableObject {
         }
     }
 
+    struct DailyActivityEntry: Codable, Equatable, Identifiable {
+        var id: String { dateKey }
+        let dateKey: String // yyyy-MM-dd
+        var date: Date
+        var steps: Int
+        var distanceMeters: Int
+        var calories: Int
+        var floors: Int
+    }
+
+    struct HistoryArchive: Codable {
+        var dailyActivities: [DailyActivityEntry] = []
+        var heartRates: [HealthCodec.HeartRateReading] = []
+        var spo2s: [HealthCodec.SpO2Reading] = []
+        var stresses: [HealthCodec.StressReading] = []
+        var sleeps: [HealthCodec.SleepSession] = []
+        var workouts: [HealthCodec.WorkoutRecord] = []
+    }
+
+    @Published private(set) var history = HistoryArchive()
+
     @Published private(set) var todaySteps: Int = 0
     @Published private(set) var todayDistanceMeters: Int = 0
     @Published private(set) var todayCalories: Int = 0
@@ -85,6 +106,7 @@ final class BandHealthStore: ObservableObject {
             lastSyncDate = ts
             syncStatus = "Synced"
         }
+        loadHistory()
     }
 
     func resetSession() {
@@ -265,6 +287,7 @@ final class BandHealthStore: ObservableObject {
             lastSyncModen = maxTs
         }
         UserDefaults.standard.set(now, forKey: "health.lastSyncDate")
+        mergeIntoHistory(parsed)
         syncStatus = "Synced \(parsed.steps.count) steps, \(parsed.heartRates.count) HR, \(parsed.sleeps.count) sleep, \(parsed.workouts.count) workouts"
         Logbook.shared.add("Health sync: \(syncStatus)")
 
@@ -304,5 +327,120 @@ final class BandHealthStore: ObservableObject {
             return UInt16(message[idx + 1]) | (UInt16(message[idx + 2]) << 8)
         }
         return nil
+    }
+
+    // MARK: - 60-Day Local History Persistence
+
+    private static var historyFileURL: URL {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("BandHealthHistory.json")
+    }
+
+    private static func dayKey(for date: Date) -> String {
+        let cal = Calendar.current
+        let c = cal.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 1970, c.month ?? 1, c.day ?? 1)
+    }
+
+    private func loadHistory() {
+        let url = Self.historyFileURL
+        guard let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(HistoryArchive.self, from: data) else {
+            seedTodayActivityIfNeeded()
+            return
+        }
+        history = decoded
+        seedTodayActivityIfNeeded()
+    }
+
+    private func seedTodayActivityIfNeeded() {
+        let key = Self.dayKey(for: Date())
+        if !history.dailyActivities.contains(where: { $0.dateKey == key }), todaySteps > 0 {
+            history.dailyActivities.append(DailyActivityEntry(
+                dateKey: key,
+                date: Calendar.current.startOfDay(for: Date()),
+                steps: todaySteps,
+                distanceMeters: todayDistanceMeters,
+                calories: todayCalories,
+                floors: todayFloors
+            ))
+        }
+    }
+
+    private func mergeIntoHistory(_ parsed: HealthCodec.SyncResult) {
+        let cal = Calendar.current
+        var byDay: [String: DailyActivityEntry] = Dictionary(
+            uniqueKeysWithValues: history.dailyActivities.map { ($0.dateKey, $0) }
+        )
+
+        let groupedSteps = Dictionary(grouping: parsed.steps) { Self.dayKey(for: $0.timestamp) }
+        for (key, records) in groupedSteps {
+            let steps = records.reduce(0) { $0 + $1.steps }
+            let dist = records.reduce(0) { $0 + $1.distanceMeters }
+            let cals = records.reduce(0) { $0 + $1.calories }
+            let dayDate = cal.startOfDay(for: records[0].timestamp)
+            var entry = byDay[key] ?? DailyActivityEntry(
+                dateKey: key, date: dayDate, steps: 0, distanceMeters: 0, calories: 0, floors: 0
+            )
+            entry.steps = max(entry.steps, steps)
+            entry.distanceMeters = max(entry.distanceMeters, dist)
+            entry.calories = max(entry.calories, cals)
+            byDay[key] = entry
+        }
+
+        for summary in parsed.daySummaries {
+            let key = Self.dayKey(for: summary.timestamp)
+            let dayDate = cal.startOfDay(for: summary.timestamp)
+            var entry = byDay[key] ?? DailyActivityEntry(
+                dateKey: key, date: dayDate, steps: 0, distanceMeters: 0, calories: 0, floors: 0
+            )
+            entry.steps = max(entry.steps, summary.steps)
+            entry.distanceMeters = max(entry.distanceMeters, summary.distanceMeters)
+            entry.calories = max(entry.calories, summary.calories)
+            entry.floors = max(entry.floors, summary.floors)
+            byDay[key] = entry
+        }
+
+        let cutoff = cal.date(byAdding: .day, value: -60, to: Date()) ?? Date.distantPast
+
+        history.dailyActivities = byDay.values
+            .filter { $0.date >= cutoff }
+            .sorted { $0.date < $1.date }
+
+        let existingHR = Set(history.heartRates.map { Int($0.timestamp.timeIntervalSince1970) })
+        for hr in parsed.heartRates where !existingHR.contains(Int(hr.timestamp.timeIntervalSince1970)) {
+            history.heartRates.append(hr)
+        }
+        history.heartRates = history.heartRates.filter { $0.timestamp >= cutoff }.sorted { $0.timestamp < $1.timestamp }
+
+        let existingSpO2 = Set(history.spo2s.map { Int($0.timestamp.timeIntervalSince1970) })
+        for s in parsed.spo2s where !existingSpO2.contains(Int(s.timestamp.timeIntervalSince1970)) {
+            history.spo2s.append(s)
+        }
+        history.spo2s = history.spo2s.filter { $0.timestamp >= cutoff }.sorted { $0.timestamp < $1.timestamp }
+
+        let existingStress = Set(history.stresses.map { Int($0.timestamp.timeIntervalSince1970) })
+        for st in parsed.stresses where !existingStress.contains(Int(st.timestamp.timeIntervalSince1970)) {
+            history.stresses.append(st)
+        }
+        history.stresses = history.stresses.filter { $0.timestamp >= cutoff }.sorted { $0.timestamp < $1.timestamp }
+
+        let existingSleep = Set(history.sleeps.map { Int($0.start.timeIntervalSince1970) })
+        for sl in parsed.sleeps where !existingSleep.contains(Int(sl.start.timeIntervalSince1970)) {
+            history.sleeps.append(sl)
+        }
+        history.sleeps = history.sleeps.filter { $0.end >= cutoff }.sorted { $0.start < $1.start }
+
+        let existingWorkouts = Set(history.workouts.map { Int($0.start.timeIntervalSince1970) })
+        for w in parsed.workouts where !existingWorkouts.contains(Int(w.start.timeIntervalSince1970)) {
+            history.workouts.append(w)
+        }
+        history.workouts = history.workouts.filter { $0.end >= cutoff }.sorted { $0.start < $1.start }
+
+        if let encoded = try? JSONEncoder().encode(history) {
+            try? encoded.write(to: Self.historyFileURL, options: .atomic)
+        }
     }
 }

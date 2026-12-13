@@ -2,6 +2,7 @@ import SwiftUI
 import Fit3Kit
 
 struct DashboardCard<Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
     let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -14,12 +15,22 @@ struct DashboardCard<Content: View>: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(colorScheme == .dark ? 0.28 : 0.70),
+                            Color.white.opacity(colorScheme == .dark ? 0.06 : 0.18)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
         )
+        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.07), radius: 14, x: 0, y: 6)
     }
 }
 
@@ -35,7 +46,7 @@ struct CardHeader: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(color)
                 .frame(width: 28, height: 28)
-                .background(color.opacity(0.14))
+                .background(color.opacity(0.16))
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             Text(title)
                 .font(.headline)
@@ -64,13 +75,16 @@ struct MetricTileCard: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(color)
                     .frame(width: 28, height: 28)
-                    .background(color.opacity(0.14))
+                    .background(color.opacity(0.16))
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 Spacer()
-                Text(title)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
             }
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(value)
                     .font(.title2.bold().monospacedDigit())

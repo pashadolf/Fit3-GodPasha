@@ -11,13 +11,23 @@ public enum WatchFaceCodec {
     public struct Face: Equatable, Identifiable, Sendable {
         public let id: Int          // full id (may be > 255, from the wf_name-NNNNN name)
         public let wireId: Int      // low byte the band uses on the wire
-        public let sampler: Int     // style
+        public let sampler: Int     // style / color index
         public let name: String?
         public let current: Bool
+        /// Unique composite identifier for SwiftUI lists when multiple `(wireId, sampler)` color variants are installed.
+        public var listId: String { "\(id)-\(wireId)-\(sampler)" }
         public var selectable: Bool { (1...255).contains(wireId) }
         public var label: String {
             if let name, !name.hasPrefix("wf_name-") { return name }
             return "Face \(id)"
+        }
+
+        public init(id: Int, wireId: Int, sampler: Int, name: String? = nil, current: Bool = false) {
+            self.id = id
+            self.wireId = wireId
+            self.sampler = sampler
+            self.name = name
+            self.current = current
         }
     }
 

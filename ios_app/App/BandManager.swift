@@ -425,6 +425,7 @@ final class BandManager: NSObject, ObservableObject {
         writeBusy = false
         writeToken += 1
         isFindingBand = false
+        remoteCameraActive = false
         for handler in ackHandlers.values { handler(.connectionLost) }
         ackHandlers.removeAll()
     }
@@ -573,14 +574,25 @@ final class BandManager: NSObject, ObservableObject {
         case SapService.remoteCamera:
             if let event = RemoteCameraCodec.parse(message) {
                 switch event {
+                case .launchRequested:
+                    send(service: SapService.remoteCamera, RemoteCameraCodec.launchCameraAck)
+                    remoteCameraActive = true
+                    setTransientResult("Remote camera launched on band")
+                    log.add("Remote camera launch requested by band")
                 case .uiAccepted:
                     remoteCameraActive = true
                     setTransientResult("Remote camera ready on band")
                     log.add("Remote camera UI accepted by band")
                 case .shutter(let subcommand):
+                    send(service: SapService.remoteCamera, RemoteCameraCodec.takeShotAck)
                     lastShutterEvent = Date()
                     setTransientResult("Band camera shutter pressed (\(subcommand))")
                     log.add("Remote camera shutter: \(subcommand)")
+                case .exitRequested:
+                    send(service: SapService.remoteCamera, RemoteCameraCodec.exitCameraAck)
+                    remoteCameraActive = false
+                    setTransientResult("Remote camera closed on band")
+                    log.add("Remote camera exit requested by band")
                 case .unknown(let bytes):
                     log.add("Remote camera unknown: \(bytes.hex)")
                 }
