@@ -1,36 +1,15 @@
 import SwiftUI
 
-/// Ambient backdrop behind Liquid Glass cards so translucent materials show subtle depth.
+/// Lightweight system grouped background so scrolling stays 120Hz silky smooth
+/// and native iOS 26 Liquid Glass TabBar / NavigationBar scroll-edge effects render cleanly.
 struct LiquidGlassBackground: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: colorScheme == .dark
-                    ? [Color(red: 0.05, green: 0.07, blue: 0.14), Color(red: 0.08, green: 0.10, blue: 0.18), Color(red: 0.04, green: 0.06, blue: 0.11)]
-                    : [Color(red: 0.92, green: 0.95, blue: 0.99), Color(red: 0.95, green: 0.96, blue: 0.99), Color(red: 0.90, green: 0.94, blue: 0.98)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            RadialGradient(
-                colors: [Color.blue.opacity(colorScheme == .dark ? 0.20 : 0.14), .clear],
-                center: .topTrailing,
-                startRadius: 20,
-                endRadius: 380
-            )
-            RadialGradient(
-                colors: [Color.mint.opacity(colorScheme == .dark ? 0.14 : 0.12), .clear],
-                center: .bottomLeading,
-                startRadius: 20,
-                endRadius: 360
-            )
-        }
-        .ignoresSafeArea()
+        Color(.systemGroupedBackground)
+            .ignoresSafeArea()
     }
 }
 
-/// Unified Apple Liquid Glass button style compatible with iOS 17+ (no iOS 26+ APIs).
+/// Unified Liquid Glass button style for interactive controls.
 struct LiquidGlassButtonStyle: ButtonStyle {
     enum Tone {
         case neutral
@@ -55,10 +34,9 @@ struct LiquidGlassButtonStyle: ButtonStyle {
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
-                        lineWidth: 1
+                        lineWidth: 0.75
                     )
             )
-            .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 3)
             .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
             .animation(.spring(response: 0.25, dampingFraction: 0.75), value: configuration.isPressed)
     }
@@ -80,7 +58,7 @@ struct LiquidGlassButtonStyle: ButtonStyle {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [color, color.opacity(0.82)],
+                        colors: [color, color.opacity(0.84)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )

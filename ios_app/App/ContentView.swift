@@ -43,39 +43,37 @@ struct ContentView: View {
 
     private var homeTab: some View {
         NavigationStack {
-            ZStack {
-                LiquidGlassBackground()
-                ScrollView {
-                    LazyVStack(spacing: 14) {
-                        if findPhone.isRinging {
-                            findPhoneBanner
-                        }
-                        bandHeroCard
-
-                        Button {
-                            selectedMetric = .activity
-                        } label: {
-                            activityCard
-                        }
-                        .buttonStyle(.plain)
-
-                        metricsGrid
-
-                        Button {
-                            selectedMetric = .workouts
-                        } label: {
-                            lastWorkoutCard
-                        }
-                        .buttonStyle(.plain)
-
-                        weatherCard
-                        musicSpotifyCard
+            ScrollView {
+                LazyVStack(spacing: 14) {
+                    if findPhone.isRinging {
+                        findPhoneBanner
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    bandHeroCard
+
+                    Button {
+                        selectedMetric = .activity
+                    } label: {
+                        activityCard
+                    }
+                    .buttonStyle(.plain)
+
+                    metricsGrid
+
+                    Button {
+                        selectedMetric = .workouts
+                    } label: {
+                        lastWorkoutCard
+                    }
+                    .buttonStyle(.plain)
+
+                    weatherCard
+                    musicSpotifyCard
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
             }
-            .navigationTitle("Fit3 GodPasha")
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Fit3 GodPasha 2")
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -495,7 +493,7 @@ struct ContentView: View {
                     .lineLimit(1)
             }
 
-            Text("Redirect URI: fit3godpasha://spotify-callback · Bundle ID: com.fit3godpasha2.app")
+            Text("Redirect URI: fit3godpashav2://spotify-callback · Bundle ID: com.fit3godpasha.v2.app")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

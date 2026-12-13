@@ -13,24 +13,22 @@ struct SettingsTabView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                LiquidGlassBackground()
-                ScrollView {
-                    LazyVStack(spacing: 14) {
-                        if band.hasSavedBand {
-                            bandManagementCard
-                            bandFeaturesCard
-                        } else {
-                            pairBandCard
-                        }
-                        callsBackgroundCard
-                        appleHealthCard
-                        helpDebugCard
+            ScrollView {
+                LazyVStack(spacing: 14) {
+                    if band.hasSavedBand {
+                        bandManagementCard
+                        bandFeaturesCard
+                    } else {
+                        pairBandCard
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    callsBackgroundCard
+                    appleHealthCard
+                    helpDebugCard
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
             }
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("Settings")
         }
     }

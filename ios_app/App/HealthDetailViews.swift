@@ -88,31 +88,29 @@ struct HealthMetricDetailSheet: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                LiquidGlassBackground()
-                ScrollView {
-                    VStack(spacing: 14) {
-                        Picker("Time Range", selection: $period) {
-                            ForEach(TimeRangePeriod.allCases) { p in
-                                Text(p.rawValue).tag(p)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-
-                        chartCard
-                        summaryStatsCard
-                        trendAnalysisCard
-
-                        if kind == .workouts {
-                            workoutsListCard
-                        } else if kind == .sleep, let latest = bandHealth.history.sleeps.last {
-                            sleepBreakdownCard(latest)
+            ScrollView {
+                VStack(spacing: 14) {
+                    Picker("Time Range", selection: $period) {
+                        ForEach(TimeRangePeriod.allCases) { p in
+                            Text(p.rawValue).tag(p)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .pickerStyle(.segmented)
+
+                    chartCard
+                    summaryStatsCard
+                    trendAnalysisCard
+
+                    if kind == .workouts {
+                        workoutsListCard
+                    } else if kind == .sleep, let latest = bandHealth.history.sleeps.last {
+                        sleepBreakdownCard(latest)
+                    }
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
             }
+            .background(Color(.systemGroupedBackground))
             .navigationTitle(kind.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

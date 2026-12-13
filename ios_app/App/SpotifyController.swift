@@ -9,7 +9,7 @@ import SpotifyiOS
 final class SpotifyController: NSObject, ObservableObject {
     static let shared = SpotifyController()
 
-    static let redirectURI = URL(string: "fit3godpasha://spotify-callback")!
+    static let redirectURI = URL(string: "fit3godpashav2://spotify-callback")!
 
     @Published var clientID: String {
         didSet { UserDefaults.standard.set(clientID.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "spotify.clientId") }

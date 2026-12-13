@@ -6,7 +6,7 @@ import BackgroundTasks
 @main
 struct Fit3CompanionApp: App {
     @Environment(\.scenePhase) private var scenePhase
-    private static let bgRefreshId = "com.fit3godpasha2.app.refresh"
+    private static let bgRefreshId = "com.fit3godpasha.v2.app.refresh"
 
     init() {
         // Create the Bluetooth manager immediately so iOS state restoration works
