@@ -60,7 +60,7 @@ final class BandHealthStore: ObservableObject {
     @Published private(set) var heartRateTimestamp: Date? = nil
     @Published private(set) var lastSyncDate: Date? = nil
     @Published private(set) var isSyncing: Bool = false
-    @Published private(set) var syncStatus: String = "Not synced yet"
+    @Published private(set) var syncStatus: String = ""
 
     private let receiver = HealthCodec.LargeDataReceiver()
     private var syncSeq: UInt16 = 1
@@ -68,6 +68,7 @@ final class BandHealthStore: ObservableObject {
     private var pendingSync = false
     private var pendingFullSync = false
     private var activeSyncSince: UInt32 = 0
+    private var syncStatusClearWork: DispatchWorkItem?
     private var lastSyncModen: UInt32 {
         get { UInt32(UserDefaults.standard.integer(forKey: "health.lastSyncModen")) }
         set { UserDefaults.standard.set(Int(newValue), forKey: "health.lastSyncModen") }
@@ -104,7 +105,6 @@ final class BandHealthStore: ObservableObject {
         }
         if let ts = UserDefaults.standard.object(forKey: "health.lastSyncDate") as? Date {
             lastSyncDate = ts
-            syncStatus = "Synced"
         }
         loadHistory()
     }
@@ -123,7 +123,19 @@ final class BandHealthStore: ObservableObject {
         UserDefaults.standard.set(reading.bpm, forKey: "health.latestHR")
     }
 
+    private func setTransientSyncStatus(_ text: String, clearAfter seconds: TimeInterval = 5) {
+        syncStatusClearWork?.cancel()
+        syncStatus = text
+        let work = DispatchWorkItem { [weak self] in
+            self?.syncStatus = ""
+        }
+        syncStatusClearWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
     func startSync(fullSync: Bool = false, send: @escaping ([UInt8]) -> Void) {
+        syncStatusClearWork?.cancel()
+        syncStatusClearWork = nil
         isSyncing = true
         activeSyncSince = fullSync ? 0 : lastSyncModen
         if !capabilityDone {
@@ -138,7 +150,7 @@ final class BandHealthStore: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
             guard let self, self.isSyncing else { return }
             self.isSyncing = false
-            self.syncStatus = "No new data from band (try Full Sync)"
+            self.setTransientSyncStatus("No new data from band (try Full Sync)")
         }
     }
 
@@ -288,8 +300,9 @@ final class BandHealthStore: ObservableObject {
         }
         UserDefaults.standard.set(now, forKey: "health.lastSyncDate")
         mergeIntoHistory(parsed)
-        syncStatus = "Synced \(parsed.steps.count) steps, \(parsed.heartRates.count) HR, \(parsed.sleeps.count) sleep, \(parsed.workouts.count) workouts"
-        Logbook.shared.add("Health sync: \(syncStatus)")
+        let summary = "Synced \(parsed.steps.count) steps, \(parsed.heartRates.count) HR, \(parsed.sleeps.count) sleep, \(parsed.workouts.count) workouts"
+        setTransientSyncStatus(summary)
+        Logbook.shared.add("Health sync: \(summary)")
 
         if HealthKitManager.shared.isAuthorized {
             let hk = HealthKitManager.shared

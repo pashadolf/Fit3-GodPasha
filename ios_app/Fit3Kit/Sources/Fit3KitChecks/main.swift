@@ -244,7 +244,13 @@ check(CalendarCodec.parseRequest([0x01]) == .todayEvents, "calendar today reques
 let calBytes = CalendarCodec.encodeEvents([.init(id: "ev1", title: "Standup", location: "Room A", startDate: Date(timeIntervalSince1970: 1_700_000_000), endDate: Date(timeIntervalSince1970: 1_700_001_800))])
 check(calBytes.first == 0xC1 && calBytes[1] == 1, "calendar encode events")
 
-// --- FindPhone (service 31 / 0x1F) & Settings refinements -------------------------
+// --- FindPhone (service 2 & 31) & Settings refinements ----------------------------
+check(FindPhoneCodec.startAlertResponse() == [0x41, 0x02, 0x00, 0x03, 0x00], "find phone start alert res")
+check(FindPhoneCodec.stopAlertResponse() == [0x43, 0x02, 0x00, 0x03, 0x00], "find phone stop alert res")
+check(FindPhoneCodec.phoneFoundRequest == [0x02, 0x02, 0x00, 0x03, 0x00], "find phone found device req")
+check(FindPhoneCodec.parseFindMyDeviceEvent([0x00, 0x01, 0x00]) == .startFindPhone, "service 2 find phone start")
+check(FindPhoneCodec.parseFindMyDeviceEvent([0x02, 0x03, 0x01]) == .stopFindPhone, "service 2 find phone stop")
+check(FindPhoneCodec.parseFindMyDeviceEvent([0x43, 0x00, 0x00, 0x03, 0x01]) == nil, "service 2 ignores find my band 0x43")
 check(FindPhoneCodec.startBandVibration == [0x0D] && FindPhoneCodec.stopBandVibration == [0x0F], "find band vibration cmds")
 check(FindPhoneCodec.parseBandEvent([0x0D]) == .startFindPhone, "find phone start")
 check(FindPhoneCodec.parseBandEvent([0x41]) == .foundConfirmed, "find phone confirmed")

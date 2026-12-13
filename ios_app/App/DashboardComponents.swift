@@ -31,6 +31,7 @@ struct CardHeader: View {
     let icon: String
     let color: Color
     var trailing: String? = nil
+    var showChevron: Bool = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -47,6 +48,11 @@ struct CardHeader: View {
                 Text(trailing)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            if showChevron {
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
             }
         }
     }

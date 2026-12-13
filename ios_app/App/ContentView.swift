@@ -156,15 +156,18 @@ struct ContentView: View {
                     }
                 }
                 Spacer()
-                if let b = band.battery {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Label("\(b.percent)%", systemImage: b.charging ? "battery.100.bolt" : batteryIcon(b.percent))
-                            .font(.subheadline.bold().monospacedDigit())
-                            .foregroundStyle(b.percent <= 15 && !b.charging ? .red : .primary)
-                        Text(b.charging ? "Charging" : "Battery")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                VStack(alignment: .trailing, spacing: 8) {
+                    if let b = band.battery {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Label("\(b.percent)%", systemImage: b.charging ? "battery.100.bolt" : batteryIcon(b.percent))
+                                .font(.subheadline.bold().monospacedDigit())
+                                .foregroundStyle(b.percent <= 15 && !b.charging ? .red : .primary)
+                            Text(b.charging ? "Charging" : "Battery")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                    spotifyCircleButton
                 }
             }
 
@@ -213,38 +216,60 @@ struct ContentView: View {
                     .buttonStyle(LiquidGlassButtonStyle(tone: .prominent(.blue)))
                 }
             }
+        }
+    }
 
-            HStack(spacing: 10) {
-                if spotify.isConnected {
-                    Button {
-                        spotify.disconnect()
-                    } label: {
-                        Label("Spotify Connected", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(LiquidGlassButtonStyle())
-                } else {
-                    Button {
-                        spotify.connect()
-                    } label: {
-                        Label("Connect Spotify", systemImage: "music.note")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(LiquidGlassButtonStyle(tone: .prominent(.green)))
-                }
+    @ViewBuilder
+    private var spotifyCircleButton: some View {
+        let baseButton = Button {
+            if spotify.isConnected {
+                spotify.disconnect()
+            } else {
+                spotify.connect()
+            }
+        } label: {
+            Image("SpotifyLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 24, height: 24)
+                .frame(width: 42, height: 42)
+        }
+        .accessibilityLabel(spotify.isConnected ? "Disconnect Spotify" : "Connect Spotify")
 
-                Button {
-                    if findPhone.isRinging {
-                        band.stopFindPhoneAlert()
-                    } else {
-                        FindPhoneAlert.shared.start()
-                    }
-                } label: {
-                    Label("Find Phone", systemImage: "iphone.radiowaves.left.and.right")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(LiquidGlassButtonStyle())
+        Group {
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                baseButton
+                    .buttonStyle(.glassProminent)
+                    .tint(.green)
+                    .buttonBorderShape(.circle)
+            } else {
+                baseButton
+                    .background(
+                        Circle().fill(
+                            LinearGradient(colors: [.green, .green.opacity(0.84)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        )
+                    )
+                    .clipShape(Circle())
+                    .shadow(color: Color.green.opacity(0.28), radius: 6, x: 0, y: 3)
+            }
+            #else
+            baseButton
+                .background(
+                    Circle().fill(
+                        LinearGradient(colors: [.green, .green.opacity(0.84)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    )
+                )
+                .clipShape(Circle())
+                .shadow(color: Color.green.opacity(0.28), radius: 6, x: 0, y: 3)
+            #endif
+        }
+        .overlay(alignment: .topTrailing) {
+            if spotify.isConnected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.caption2.bold())
+                    .foregroundStyle(.white, .green)
+                    .offset(x: 2, y: -2)
             }
         }
     }
@@ -257,7 +282,8 @@ struct ContentView: View {
                 title: "Daily Activity",
                 icon: "flame.fill",
                 color: .orange,
-                trailing: bandHealth.lastSyncDate.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Not synced"
+                trailing: bandHealth.lastSyncDate.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Not synced",
+                showChevron: true
             )
 
             HStack(spacing: 16) {
@@ -298,9 +324,11 @@ struct ContentView: View {
             }
 
             HStack {
-                Text(bandHealth.syncStatus)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if !bandHealth.syncStatus.isEmpty {
+                    Text(bandHealth.syncStatus)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Full Sync") {
                     band.syncHealth(fullSync: true)
@@ -426,10 +454,11 @@ struct ContentView: View {
     private var lastWorkoutCard: some View {
         DashboardCard {
             CardHeader(
-                title: "Last Workout",
+                title: "Workout",
                 icon: "figure.run",
                 color: .mint,
-                trailing: bandHealth.latestWorkout.map { $0.end.formatted(date: .abbreviated, time: .shortened) } ?? "History"
+                trailing: bandHealth.latestWorkout.map { $0.end.formatted(date: .abbreviated, time: .shortened) },
+                showChevron: true
             )
 
             if let workout = bandHealth.latestWorkout {

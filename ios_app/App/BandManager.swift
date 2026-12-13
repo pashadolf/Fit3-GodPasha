@@ -550,6 +550,22 @@ final class BandManager: NSObject, ObservableObject {
                 isFindingBand = false
                 setTransientResult("Find My Band stopped")
                 log.add("Find My Band stopped by band")
+            } else if let event = FindPhoneCodec.parseFindMyDeviceEvent(message) {
+                switch event {
+                case .startFindPhone:
+                    log.add("Find Phone started by band (Service 2)")
+                    Task { @MainActor in FindPhoneAlert.shared.start() }
+                    send(service: SapService.findMyDevice, FindPhoneCodec.startAlertResponse())
+                case .stopFindPhone:
+                    log.add("Find Phone stopped by band (Service 2)")
+                    Task { @MainActor in FindPhoneAlert.shared.stop() }
+                    send(service: SapService.findMyDevice, FindPhoneCodec.stopAlertResponse())
+                case .foundConfirmed:
+                    log.add("Find Phone confirmed by band (Service 2)")
+                    Task { @MainActor in FindPhoneAlert.shared.stop() }
+                case .unknown(let bytes):
+                    log.add("FindMyDevice event: \(bytes.hex)")
+                }
             }
         case SapService.find:
             if let event = FindPhoneCodec.parseBandEvent(message) {
@@ -781,7 +797,7 @@ final class BandManager: NSObject, ObservableObject {
             FindPhoneAlert.shared.stop()
         }
         if isReady {
-            send(service: SapService.find, FindPhoneCodec.phoneFoundAck)
+            send(service: SapService.findMyDevice, FindPhoneCodec.phoneFoundRequest)
         }
         setTransientResult("Find Phone alert silenced")
     }

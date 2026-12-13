@@ -30,13 +30,14 @@ struct LiquidGlassButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(strokeColor, lineWidth: 0.75)
             )
+            .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 3)
             .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
             .animation(.spring(response: 0.25, dampingFraction: 0.75), value: configuration.isPressed)
     }
 
     private var strokeColor: Color {
         switch tone {
-        case .neutral: return Color.primary.opacity(0.10)
+        case .neutral: return Color.primary.opacity(0.06)
         case .prominent: return Color.white.opacity(0.35)
         }
     }
@@ -52,8 +53,7 @@ struct LiquidGlassButtonStyle: ButtonStyle {
     private var backgroundView: some View {
         switch tone {
         case .neutral:
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(.systemGray5))
+            NeutralGlassFill()
         case .prominent(let color):
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(
@@ -64,5 +64,14 @@ struct LiquidGlassButtonStyle: ButtonStyle {
                     )
                 )
         }
+    }
+}
+
+private struct NeutralGlassFill: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .fill(colorScheme == .dark ? Color(.tertiarySystemGroupedBackground) : Color(white: 0.965))
     }
 }
