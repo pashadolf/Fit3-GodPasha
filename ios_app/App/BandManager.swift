@@ -209,8 +209,11 @@ final class BandManager: NSObject, ObservableObject {
     }
 
     func sendTestNotification() {
+        if !isReady {
+            setTransientResult("Queued notification — waiting for band…")
+        }
         enqueue(OutgoingNotification(app: .test, title: "Hello from iPhone",
-                                     body: "If you can read this, Fit3 GodPasha works 🎉")) { [weak self] result in
+                                     body: "If you can read this, Fit3 GodPasha 2 works 🎉")) { [weak self] result in
             self?.setTransientResult(result)
         }
     }
@@ -701,6 +704,10 @@ final class BandManager: NSObject, ObservableObject {
         let gen = generation
         after(0.3, gen) { $0.requestBattery() }
         after(1.2, gen) { $0.syncWeather() }
+        if !notificationsReady {
+            requestNotificationCapability(attempt: 0)
+            after(1.5, gen) { $0.markNotificationsReady("setup complete") }
+        }
         flushOutbox()
     }
 
@@ -862,13 +869,13 @@ final class BandManager: NSObject, ObservableObject {
 
     private func requestNotificationCapability(attempt: Int) {
         guard sapReady, !notificationsReady else { return }
-        if attempt >= 3 {
+        if attempt >= 2 {
             markNotificationsReady("no capability reply, trying anyway")
             return
         }
         send(service: SapService.notifications, NotificationCodec.iconCapabilityRequest)
         let gen = generation
-        after(3, gen) { $0.requestNotificationCapability(attempt: attempt + 1) }
+        after(1.2, gen) { $0.requestNotificationCapability(attempt: attempt + 1) }
     }
 
     private func markNotificationsReady(_ why: String) {

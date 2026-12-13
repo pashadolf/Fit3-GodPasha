@@ -115,7 +115,21 @@ struct HealthMetricDetailSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
+                    #if compiler(>=6.2)
+                    if #available(iOS 26.0, *) {
+                        Button("Done") { dismiss() }
+                            .buttonStyle(.glassProminent)
+                            .tint(.blue)
+                    } else {
+                        Button("Done") { dismiss() }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.blue)
+                    }
+                    #else
                     Button("Done") { dismiss() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.blue)
+                    #endif
                 }
             }
         }

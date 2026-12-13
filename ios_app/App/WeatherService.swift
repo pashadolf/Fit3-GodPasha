@@ -8,6 +8,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     static let shared = WeatherService()
 
     @Published private(set) var lastWeatherSummary: String = "Not synced yet"
+    @Published private(set) var lastUpdated: Date? = nil
     @Published private(set) var isFetching: Bool = false
 
     var currentLocation: CLLocation? { lastLocation }
@@ -73,6 +74,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
                 )
                 let packet = WeatherCodec.encodeWeatherInfo(snap)
                 send(packet)
+                self.lastUpdated = Date()
                 self.lastWeatherSummary = "\(city): \(snap.temperatureCelsius)°C (H:\(high)° L:\(low)°)"
                 Logbook.shared.add("Weather pushed: \(self.lastWeatherSummary)")
             } catch {

@@ -28,17 +28,17 @@ struct LiquidGlassButtonStyle: ButtonStyle {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(
-                        LinearGradient(
-                            colors: [.white.opacity(0.45), .white.opacity(0.10)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 0.75
-                    )
+                    .stroke(strokeColor, lineWidth: 0.75)
             )
             .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
             .animation(.spring(response: 0.25, dampingFraction: 0.75), value: configuration.isPressed)
+    }
+
+    private var strokeColor: Color {
+        switch tone {
+        case .neutral: return Color.primary.opacity(0.10)
+        case .prominent: return Color.white.opacity(0.35)
+        }
     }
 
     private var foregroundColor: Color {
@@ -53,7 +53,7 @@ struct LiquidGlassButtonStyle: ButtonStyle {
         switch tone {
         case .neutral:
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(.regularMaterial)
+                .fill(Color(.systemGray5))
         case .prominent(let color):
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(

@@ -213,6 +213,39 @@ struct ContentView: View {
                     .buttonStyle(LiquidGlassButtonStyle(tone: .prominent(.blue)))
                 }
             }
+
+            HStack(spacing: 10) {
+                if spotify.isConnected {
+                    Button {
+                        spotify.disconnect()
+                    } label: {
+                        Label("Spotify Connected", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(LiquidGlassButtonStyle())
+                } else {
+                    Button {
+                        spotify.connect()
+                    } label: {
+                        Label("Connect Spotify", systemImage: "music.note")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(LiquidGlassButtonStyle(tone: .prominent(.green)))
+                }
+
+                Button {
+                    if findPhone.isRinging {
+                        band.stopFindPhoneAlert()
+                    } else {
+                        FindPhoneAlert.shared.start()
+                    }
+                } label: {
+                    Label("Find Phone", systemImage: "iphone.radiowaves.left.and.right")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(LiquidGlassButtonStyle())
+            }
         }
     }
 
@@ -233,25 +266,28 @@ struct ContentView: View {
                     steps: bandHealth.todaySteps
                 )
 
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
                     activityStatRow(
                         icon: "figure.walk",
                         color: .green,
                         label: "Steps",
                         value: "\(bandHealth.todaySteps) / \(stepGoal)"
                     )
+                    Divider().opacity(0.5)
                     activityStatRow(
                         icon: "map.fill",
                         color: .blue,
                         label: "Distance",
                         value: String(format: "%.2f km", Double(bandHealth.todayDistanceMeters) / 1000.0)
                     )
+                    Divider().opacity(0.5)
                     activityStatRow(
                         icon: "flame.fill",
                         color: .orange,
                         label: "Calories",
                         value: "\(bandHealth.todayCalories) kcal"
                     )
+                    Divider().opacity(0.5)
                     activityStatRow(
                         icon: "stairs",
                         color: .teal,
@@ -431,9 +467,14 @@ struct ContentView: View {
         DashboardCard {
             CardHeader(title: "Weather", icon: "cloud.sun.fill", color: .cyan)
             HStack {
-                Text(weather.lastWeatherSummary)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(weather.lastWeatherSummary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text(weather.lastUpdated.map { "Last updated: \($0.formatted(date: .omitted, time: .shortened))" } ?? "Not updated yet")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button(weather.isFetching ? "Updating…" : "Sync") {
                     band.syncWeather()
@@ -576,7 +617,7 @@ struct WatchFacesView: View {
                         band.selectWatchFace(face)
                     } label: {
                         HStack(spacing: 12) {
-                            WatchFaceThumbnailView(faceId: face.id, sampler: face.sampler)
+                            WatchFaceThumbnailView(faceId: face.id, wireId: face.wireId, sampler: face.sampler)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(face.label)
                                     .font(.body.weight(face.current ? .semibold : .regular))
@@ -610,7 +651,13 @@ struct WatchFacesView: View {
 
 private struct WatchFaceThumbnailView: View {
     let faceId: Int
+    let wireId: Int
     let sampler: Int
+
+    private var accentColor: Color {
+        let palette: [Color] = [.white, .blue, .mint, .green, .yellow, .orange, .red, .pink, .purple, .indigo]
+        return palette[max(0, sampler) % palette.count]
+    }
 
     var body: some View {
         Group {
@@ -621,10 +668,25 @@ private struct WatchFaceThumbnailView: View {
             } else {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.secondary.opacity(0.15))
-                    Image(systemName: "applewatch.watchface")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 0.11, green: 0.13, blue: 0.18), Color(red: 0.05, green: 0.06, blue: 0.09)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                    VStack(spacing: 2) {
+                        Text("10")
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text("09")
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .foregroundStyle(accentColor)
+                        Capsule()
+                            .fill(accentColor.opacity(0.85))
+                            .frame(width: 16, height: 3)
+                            .padding(.top, 2)
+                    }
                 }
             }
         }
@@ -638,12 +700,19 @@ private struct WatchFaceThumbnailView: View {
 
     private func loadThumbnail() -> UIImage? {
         #if canImport(UIKit)
-        let name = String(format: "wf_%05d_%d", faceId, sampler)
-        if let url = Bundle.main.url(forResource: name, withExtension: "png")
-            ?? Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "WatchFaces")
-            ?? Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Resources/WatchFaces"),
-           let data = try? Data(contentsOf: url) {
-            return UIImage(data: data)
+        let candidates = [
+            String(format: "wf_%05d_%d", faceId, sampler),
+            String(format: "wf_%05d_%d", wireId, sampler),
+            String(format: "wf_%05d_0", faceId),
+            String(format: "wf_%05d_0", wireId),
+        ]
+        for name in candidates {
+            if let url = Bundle.main.url(forResource: name, withExtension: "png")
+                ?? Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "WatchFaces")
+                ?? Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Resources/WatchFaces"),
+               let data = try? Data(contentsOf: url) {
+                return UIImage(data: data)
+            }
         }
         #endif
         return nil
