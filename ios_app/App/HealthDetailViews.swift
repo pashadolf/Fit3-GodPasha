@@ -163,8 +163,9 @@ struct HealthMetricDetailSheet: View {
                 Chart(points) { pt in
                     switch kind {
                     case .activity, .sleep, .workouts:
+                        let barUnit: Calendar.Component = (kind == .activity && period == .daily) ? .hour : .day
                         BarMark(
-                            x: .value("Time", pt.label),
+                            x: .value("Time", pt.date, unit: barUnit),
                             y: .value(kind.unit, pt.value)
                         )
                         .foregroundStyle(kind.accentColor.gradient)
@@ -201,6 +202,25 @@ struct HealthMetricDetailSheet: View {
                     }
                 }
                 .frame(height: 220)
+                .chartXAxis {
+                    switch period {
+                    case .daily:
+                        AxisMarks(values: .stride(by: .hour, count: 4)) {
+                            AxisGridLine()
+                            AxisValueLabel(format: .dateTime.hour())
+                        }
+                    case .weekly:
+                        AxisMarks(values: .stride(by: .day, count: 1)) {
+                            AxisGridLine()
+                            AxisValueLabel(format: .dateTime.weekday(.abbreviated))
+                        }
+                    case .monthly:
+                        AxisMarks(values: .stride(by: .day, count: 5)) {
+                            AxisGridLine()
+                            AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                        }
+                    }
+                }
                 .chartYAxis {
                     AxisMarks(position: .leading)
                 }
@@ -330,6 +350,12 @@ struct HealthMetricDetailSheet: View {
 
         switch kind {
         case .activity:
+            if period == .daily {
+                let hourly = bandHealth.history.hourlySteps.filter { $0.date >= cutoff }
+                return hourly.map {
+                    ChartPoint(date: $0.date, label: $0.date.formatted(date: .omitted, time: .shortened), value: Double($0.steps))
+                }
+            }
             let entries = bandHealth.history.dailyActivities.filter { $0.date >= cutoff }
             return entries.map {
                 ChartPoint(date: $0.date, label: df.string(from: $0.date), value: Double($0.steps))

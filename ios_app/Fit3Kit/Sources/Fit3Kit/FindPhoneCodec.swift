@@ -18,8 +18,8 @@ public enum FindPhoneCodec {
         [0x43, 0x02, ok ? 0x00 : 0x01, 0x03, 0x00]
     }
 
-    /// Phone -> Band on SAP Service 2 (`0x02`): `FIND_MY_PHONE_FOUND_DEVICE_REQ` (silenced on phone).
-    public static let phoneFoundRequest: [UInt8] = [0x02, 0x02, 0x00, 0x03, 0x00]
+    /// Phone -> Band on SAP Service 2 (`0x02`): `FIND_MY_PHONE_FOUND_DEVICE_REQ` (`0x42`, typeResponse + id 2, silenced on phone).
+    public static let phoneFoundRequest: [UInt8] = [0x42, 0x02, 0x00, 0x03, 0x00]
 
     public enum BandEvent: Equatable, Sendable {
         case startFindPhone

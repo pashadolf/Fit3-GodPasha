@@ -105,15 +105,19 @@ struct ActivityRingView: View {
     let progress: Double
     let steps: Int
 
+    private var shoeColor: Color {
+        progress >= 1.0 ? Color(red: 1.0, green: 0.76, blue: 0.05) : .green
+    }
+
     var body: some View {
         ZStack {
             Circle()
-                .stroke(Color.green.opacity(0.18), lineWidth: 10)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 10)
             Circle()
                 .trim(from: 0, to: min(max(progress, 0), 1))
                 .stroke(
                     AngularGradient(
-                        colors: [.green, .mint, .teal],
+                        colors: [.purple, .blue, .cyan, .green, .yellow, .orange, .red, .pink, .purple],
                         center: .center
                     ),
                     style: StrokeStyle(lineWidth: 10, lineCap: .round)
@@ -121,9 +125,9 @@ struct ActivityRingView: View {
                 .rotationEffect(.degrees(-90))
                 .animation(.easeOut(duration: 0.4), value: progress)
             VStack(spacing: 1) {
-                Image(systemName: "figure.walk")
+                Image(systemName: "shoeprints.fill")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(shoeColor)
                 Text("\(steps)")
                     .font(.headline.bold().monospacedDigit())
                     .minimumScaleFactor(0.7)

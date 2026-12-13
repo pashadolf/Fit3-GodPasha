@@ -31,8 +31,16 @@ final class BandHealthStore: ObservableObject {
         var floors: Int
     }
 
+    struct HourlyStepEntry: Codable, Equatable, Identifiable {
+        var id: Date { date }
+        let date: Date
+        var steps: Int
+        var calories: Int
+    }
+
     struct HistoryArchive: Codable {
         var dailyActivities: [DailyActivityEntry] = []
+        var hourlySteps: [HourlyStepEntry] = []
         var heartRates: [HealthCodec.HeartRateReading] = []
         var spo2s: [HealthCodec.SpO2Reading] = []
         var stresses: [HealthCodec.StressReading] = []
@@ -420,6 +428,22 @@ final class BandHealthStore: ObservableObject {
 
         history.dailyActivities = byDay.values
             .filter { $0.date >= cutoff }
+            .sorted { $0.date < $1.date }
+
+        let hourlyCutoff = cal.date(byAdding: .day, value: -7, to: Date()) ?? Date.distantPast
+        var byHour: [Date: HourlyStepEntry] = Dictionary(
+            uniqueKeysWithValues: history.hourlySteps.map { ($0.date, $0) }
+        )
+        for step in parsed.steps {
+            let comps = cal.dateComponents([.year, .month, .day, .hour], from: step.timestamp)
+            guard let hourDate = cal.date(from: comps) else { continue }
+            var entry = byHour[hourDate] ?? HourlyStepEntry(date: hourDate, steps: 0, calories: 0)
+            entry.steps = max(entry.steps, step.steps)
+            entry.calories = max(entry.calories, step.calories)
+            byHour[hourDate] = entry
+        }
+        history.hourlySteps = byHour.values
+            .filter { $0.date >= hourlyCutoff }
             .sorted { $0.date < $1.date }
 
         let existingHR = Set(history.heartRates.map { Int($0.timestamp.timeIntervalSince1970) })

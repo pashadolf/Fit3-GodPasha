@@ -37,20 +37,20 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Fit3 GodPasha 2
+        CFBundleDisplayName: Fit3 GodPasha
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        NSBluetoothAlwaysUsageDescription: Fit3 GodPasha 2 connects to your Galaxy Fit3 band to show notifications and sync health data.
-        NSBluetoothPeripheralUsageDescription: Fit3 GodPasha 2 discovers and communicates with your Samsung Galaxy Fit3 band.
-        NSHealthShareUsageDescription: Fit3 GodPasha 2 reads existing health measurements to prevent duplicate entries when syncing your Galaxy Fit3 data.
-        NSHealthUpdateUsageDescription: Fit3 GodPasha 2 writes heart rate, steps, sleep, SpO2, and workout data from your Galaxy Fit3 into Apple Health.
-        NSAppleMusicUsageDescription: Fit3 GodPasha 2 controls Apple Music playback and displays the current track on your Galaxy Fit3.
-        NSLocationWhenInUseUsageDescription: Fit3 GodPasha 2 uses your approximate location to sync local weather and workout GPS to your Galaxy Fit3.
-        NSCalendarsUsageDescription: Fit3 GodPasha 2 syncs today's calendar events to your Galaxy Fit3 band.
-        NSCalendarsFullAccessUsageDescription: Fit3 GodPasha 2 syncs today's calendar events to your Galaxy Fit3 band.
+        NSBluetoothAlwaysUsageDescription: Fit3 GodPasha connects to your Galaxy Fit3 band to show notifications and sync health data.
+        NSBluetoothPeripheralUsageDescription: Fit3 GodPasha discovers and communicates with your Samsung Galaxy Fit3 band.
+        NSHealthShareUsageDescription: Fit3 GodPasha reads existing health measurements to prevent duplicate entries when syncing your Galaxy Fit3 data.
+        NSHealthUpdateUsageDescription: Fit3 GodPasha writes heart rate, steps, sleep, SpO2, and workout data from your Galaxy Fit3 into Apple Health.
+        NSAppleMusicUsageDescription: Fit3 GodPasha controls Apple Music playback and displays the current track on your Galaxy Fit3.
+        NSLocationWhenInUseUsageDescription: Fit3 GodPasha uses your approximate location to sync local weather and workout GPS to your Galaxy Fit3.
+        NSCalendarsUsageDescription: Fit3 GodPasha syncs today's calendar events to your Galaxy Fit3 band.
+        NSCalendarsFullAccessUsageDescription: Fit3 GodPasha syncs today's calendar events to your Galaxy Fit3 band.
         LSApplicationQueriesSchemes: [spotify]
         CFBundleURLTypes:
           - CFBundleURLSchemes: [fit3godpasha, fit3godpashav2]

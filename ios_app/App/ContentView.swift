@@ -73,7 +73,7 @@ struct ContentView: View {
                 .padding(.vertical, 12)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("Fit3 GodPasha 2")
+            .navigationTitle("Fit3 GodPasha")
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -187,12 +187,27 @@ struct ContentView: View {
                     }
                     .buttonStyle(LiquidGlassButtonStyle(tone: .prominent(.blue)))
                     .disabled(!band.isReady || bandHealth.isSyncing)
+                    .contextMenu {
+                        Button {
+                            band.syncHealth()
+                        } label: {
+                            Label("Sync New Data", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                        Button {
+                            band.syncHealth(fullSync: true)
+                        } label: {
+                            Label("Full Sync (Band Memory)", systemImage: "arrow.counterclockwise")
+                        }
+                    }
 
                     if band.isFindingBand {
                         Button {
                             band.stopFindMyBand()
                         } label: {
-                            Label("Cancel Finding", systemImage: "stop.circle.fill")
+                            Label("Cancel Finding", systemImage: "stop.fill")
+                                .font(.footnote.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(LiquidGlassButtonStyle(tone: .prominent(.red)))
@@ -231,7 +246,7 @@ struct ContentView: View {
             Image("SpotifyLogo")
                 .resizable()
                 .scaledToFit()
-                .frame(width: 28, height: 28)
+                .frame(width: 36, height: 36)
                 .frame(width: 44, height: 44)
         }
         .accessibilityLabel(spotify.isConnected ? "Disconnect Spotify" : "Connect Spotify")
@@ -267,8 +282,9 @@ struct ContentView: View {
         .overlay(alignment: .topTrailing) {
             if spotify.isConnected {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.caption2.bold())
-                    .foregroundStyle(.white, .green)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white, Color(red: 1.0, green: 0.72, blue: 0.0))
+                    .frame(width: 16, height: 16)
                     .offset(x: 2, y: -2)
             }
         }
@@ -278,44 +294,19 @@ struct ContentView: View {
 
     private var activityCard: some View {
         DashboardCard {
-            HStack(spacing: 8) {
-                Image(systemName: "flame.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.orange)
-                    .frame(width: 28, height: 28)
-                    .background(Color.orange.opacity(0.16))
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                Text("Daily Activity")
-                    .font(.headline)
-                Spacer()
-                Button {
-                    band.syncHealth(fullSync: true)
-                } label: {
-                    Text("Full Sync")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color(.systemGray5))
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(!band.isReady || bandHealth.isSyncing)
-
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
+            CardHeader(
+                title: "Daily Activity",
+                icon: "flame.fill",
+                color: .orange,
+                trailing: bandHealth.lastSyncDate.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Not synced",
+                showChevron: true
+            )
 
             HStack(spacing: 16) {
-                VStack(spacing: 6) {
-                    ActivityRingView(
-                        progress: Double(bandHealth.todaySteps) / Double(stepGoal),
-                        steps: bandHealth.todaySteps
-                    )
-                    Text(bandHealth.lastSyncDate.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Not synced")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                ActivityRingView(
+                    progress: Double(bandHealth.todaySteps) / Double(stepGoal),
+                    steps: bandHealth.todaySteps
+                )
 
                 VStack(alignment: .leading, spacing: 10) {
                     activityStatRow(

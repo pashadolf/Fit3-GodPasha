@@ -76,7 +76,7 @@ struct SettingsTabView: View {
             Divider()
 
             HStack(spacing: 10) {
-                Button("Choose Band") { showingScanner = true }
+                Button("Bands") { showingScanner = true }
                     .buttonStyle(LiquidGlassButtonStyle())
                     .frame(maxWidth: .infinity)
                 Button("Reconnect") { band.reconnect() }
