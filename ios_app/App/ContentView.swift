@@ -15,7 +15,7 @@ struct ContentView: View {
     @State private var selectedMetric: HealthMetricKind?
     @FocusState private var spotifyFieldFocused: Bool
 
-    private let stepGoal = 10_000
+    private let stepGoal = 7_000
     private let metricColumns = [
         GridItem(.flexible(), spacing: 12),
         GridItem(.flexible(), spacing: 12),
@@ -231,8 +231,8 @@ struct ContentView: View {
             Image("SpotifyLogo")
                 .resizable()
                 .scaledToFit()
-                .frame(width: 24, height: 24)
-                .frame(width: 42, height: 42)
+                .frame(width: 28, height: 28)
+                .frame(width: 44, height: 44)
         }
         .accessibilityLabel(spotify.isConnected ? "Disconnect Spotify" : "Connect Spotify")
 
@@ -278,19 +278,44 @@ struct ContentView: View {
 
     private var activityCard: some View {
         DashboardCard {
-            CardHeader(
-                title: "Daily Activity",
-                icon: "flame.fill",
-                color: .orange,
-                trailing: bandHealth.lastSyncDate.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Not synced",
-                showChevron: true
-            )
+            HStack(spacing: 8) {
+                Image(systemName: "flame.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.orange)
+                    .frame(width: 28, height: 28)
+                    .background(Color.orange.opacity(0.16))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                Text("Daily Activity")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    band.syncHealth(fullSync: true)
+                } label: {
+                    Text("Full Sync")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color(.systemGray5))
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(!band.isReady || bandHealth.isSyncing)
+
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
 
             HStack(spacing: 16) {
-                ActivityRingView(
-                    progress: Double(bandHealth.todaySteps) / Double(stepGoal),
-                    steps: bandHealth.todaySteps
-                )
+                VStack(spacing: 6) {
+                    ActivityRingView(
+                        progress: Double(bandHealth.todaySteps) / Double(stepGoal),
+                        steps: bandHealth.todaySteps
+                    )
+                    Text(bandHealth.lastSyncDate.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Not synced")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
 
                 VStack(alignment: .leading, spacing: 10) {
                     activityStatRow(
@@ -323,19 +348,10 @@ struct ContentView: View {
                 }
             }
 
-            HStack {
-                if !bandHealth.syncStatus.isEmpty {
-                    Text(bandHealth.syncStatus)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Full Sync") {
-                    band.syncHealth(fullSync: true)
-                }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(LiquidGlassButtonStyle())
-                .disabled(!band.isReady || bandHealth.isSyncing)
+            if !bandHealth.syncStatus.isEmpty {
+                Text(bandHealth.syncStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -563,7 +579,7 @@ struct ContentView: View {
                     .lineLimit(1)
             }
 
-            Text("Redirect URI: fit3godpashav2://spotify-callback · Bundle ID: com.fit3godpasha.v2.app")
+            Text("Redirect URI: fit3godpasha://spotify-callback · Bundle ID: com.fit3godpasha.v2.app")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

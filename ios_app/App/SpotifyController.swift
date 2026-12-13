@@ -9,7 +9,7 @@ import SpotifyiOS
 final class SpotifyController: NSObject, ObservableObject {
     static let shared = SpotifyController()
 
-    static let redirectURI = URL(string: "fit3godpashav2://spotify-callback")!
+    static let redirectURI = URL(string: "fit3godpasha://spotify-callback")!
 
     @Published var clientID: String {
         didSet { UserDefaults.standard.set(clientID.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "spotify.clientId") }
@@ -81,14 +81,20 @@ final class SpotifyController: NSObject, ObservableObject {
     }
 
     func handleOpenURL(_ url: URL) {
+        Logbook.shared.add("Spotify handleOpenURL: \(url.scheme ?? "")://\(url.host ?? "")")
         guard let remote = appRemote,
-              let params = remote.authorizationParameters(from: url) else { return }
+              let params = remote.authorizationParameters(from: url) else {
+            Logbook.shared.add("Spotify handleOpenURL: no auth parameters found")
+            return
+        }
         if let token = params[SPTAppRemoteAccessTokenKey] {
             accessToken = token
             remote.connectionParameters.accessToken = token
+            Logbook.shared.add("Spotify auth token received -> connecting")
             remote.connect()
         } else if let err = params[SPTAppRemoteErrorDescriptionKey] {
             statusText = "Spotify auth error: \(err)"
+            Logbook.shared.add("Spotify auth error: \(err)")
         }
     }
 
@@ -143,6 +149,7 @@ extension SpotifyController: SPTAppRemoteDelegate, SPTAppRemotePlayerStateDelega
             self.isConnected = false
             self.isConnecting = false
             self.statusText = "Not connected"
+            Logbook.shared.add("Spotify connection failed: \(error?.localizedDescription ?? "unknown")")
         }
     }
 

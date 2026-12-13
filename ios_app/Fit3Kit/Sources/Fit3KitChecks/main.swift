@@ -250,6 +250,7 @@ check(FindPhoneCodec.stopAlertResponse() == [0x43, 0x02, 0x00, 0x03, 0x00], "fin
 check(FindPhoneCodec.phoneFoundRequest == [0x02, 0x02, 0x00, 0x03, 0x00], "find phone found device req")
 check(FindPhoneCodec.parseFindMyDeviceEvent([0x00, 0x01, 0x00]) == .startFindPhone, "service 2 find phone start")
 check(FindPhoneCodec.parseFindMyDeviceEvent([0x02, 0x03, 0x01]) == .stopFindPhone, "service 2 find phone stop")
+check(FindPhoneCodec.parseFindMyDeviceEvent([0x01]) == .stopFindPhone && FindPhoneCodec.parseFindMyDeviceEvent([0x0F]) == .stopFindPhone, "service 2 find phone stop 0x01/0x0F")
 check(FindPhoneCodec.parseFindMyDeviceEvent([0x43, 0x00, 0x00, 0x03, 0x01]) == nil, "service 2 ignores find my band 0x43")
 check(FindPhoneCodec.startBandVibration == [0x0D] && FindPhoneCodec.stopBandVibration == [0x0F], "find band vibration cmds")
 check(FindPhoneCodec.parseBandEvent([0x0D]) == .startFindPhone, "find phone start")

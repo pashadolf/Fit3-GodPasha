@@ -169,6 +169,11 @@ struct HealthMetricDetailSheet: View {
                         )
                         .foregroundStyle(kind.accentColor.gradient)
                         .cornerRadius(6)
+                        if kind == .activity {
+                            RuleMark(y: .value("Goal", 7000))
+                                .foregroundStyle(Color.green.opacity(0.65))
+                                .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                        }
                     case .heartRate, .spo2, .stress:
                         AreaMark(
                             x: .value("Time", pt.date),
@@ -402,8 +407,8 @@ struct HealthMetricDetailSheet: View {
 
         switch kind {
         case .activity:
-            let pct = Int((avg / 10_000.0 * 100.0).rounded())
-            return "Averaging \(Int(avg.rounded())) steps (\(pct)% of your 10,000-step daily goal) across \(pts.count) day(s)."
+            let pct = Int((avg / 7_000.0 * 100.0).rounded())
+            return "Averaging \(Int(avg.rounded())) steps (\(pct)% of your 7,000-step scientific daily target) across \(pts.count) day(s). Daily targets: 7,000 steps · 5.0 km · 250 kcal · 10 floors."
         case .heartRate:
             return "Average heart rate is \(Int(avg.rounded())) BPM with a latest reading of \(Int(latest.rounded())) BPM."
         case .spo2:

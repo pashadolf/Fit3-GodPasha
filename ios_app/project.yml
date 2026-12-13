@@ -53,7 +53,7 @@ targets:
         NSCalendarsFullAccessUsageDescription: Fit3 GodPasha 2 syncs today's calendar events to your Galaxy Fit3 band.
         LSApplicationQueriesSchemes: [spotify]
         CFBundleURLTypes:
-          - CFBundleURLSchemes: [fit3godpashav2]
+          - CFBundleURLSchemes: [fit3godpasha, fit3godpashav2]
         BGTaskSchedulerPermittedIdentifiers: [com.fit3godpasha.v2.app.refresh]
         UIBackgroundModes: [bluetooth-central, audio, fetch, processing]
     settings:

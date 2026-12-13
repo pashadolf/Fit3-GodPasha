@@ -35,7 +35,7 @@ public enum FindPhoneCodec {
         switch (h.type, h.id) {
         case (SAMessage.typeRequest, 0):
             return .startFindPhone
-        case (SAMessage.typeRequest, 2):
+        case (SAMessage.typeRequest, 1), (SAMessage.typeRequest, 2), (SAMessage.typeRequest, 15):
             return .stopFindPhone
         case (SAMessage.typeResponse, 0), (SAMessage.typeResponse, 2):
             return .foundConfirmed

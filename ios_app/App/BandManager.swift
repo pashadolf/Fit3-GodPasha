@@ -549,7 +549,12 @@ final class BandManager: NSObject, ObservableObject {
             } else if SAMessage.parseHeader(message)?.id == FindMyBandCodec.msgStopAlert || message.first == 0x04 {
                 isFindingBand = false
                 setTransientResult("Find My Band stopped")
-                log.add("Find My Band stopped by band")
+                log.add("Find My Band / Phone stop (0x04): \(message.hex)")
+                Task { @MainActor in
+                    if FindPhoneAlert.shared.isRinging {
+                        FindPhoneAlert.shared.stop()
+                    }
+                }
             } else if let event = FindPhoneCodec.parseFindMyDeviceEvent(message) {
                 switch event {
                 case .startFindPhone:
